@@ -29,9 +29,11 @@ import type {
 import type {
   BranchInfo,
   CommitDetail,
+  CommitMessageStyle,
   CommitNode,
   DiffResult,
   FileChange,
+  GenerateCommitMessageResult,
   GitActionResult,
   GitGraphQuery,
   GitMergeResult,
@@ -42,7 +44,8 @@ import type {
   RepoSummary,
   ResetMode,
   StashEntry,
-  WorktreeInfo
+  WorktreeInfo,
+  AiConflictResolveResult
 } from './git'
 import type { McpServerInfo, PromptTemplate, RuleFile, SkillItem } from './governance'
 import type {
@@ -247,8 +250,19 @@ export interface WorkspaceApi {
     repoRoot: string,
     filePath: string,
     strategy: 'ours' | 'theirs' | 'custom',
-    customContent?: string
+    customContent?: string,
+    options?: { allowMarkers?: boolean }
   ) => Promise<{ remaining: MergeConflictFile[] }>
+  reopenConflictFile: (repoRoot: string, filePath: string) => Promise<{ remaining: MergeConflictFile[] }>
+  aiResolveConflictFile: (
+    repoRoot: string,
+    filePath: string,
+    options?: { provider?: ProviderId; extraInstruction?: string }
+  ) => Promise<AiConflictResolveResult>
+  generateCommitMessage: (
+    dir: string,
+    options?: { provider?: ProviderId; style?: CommitMessageStyle; stagedOnly?: boolean }
+  ) => Promise<GenerateCommitMessageResult>
   finalizeWorktreeMerge: (repoRoot: string, action: 'complete' | 'abort', commitMessage?: string) => Promise<string>
 
   // Embedded Terminal (ConPTY)

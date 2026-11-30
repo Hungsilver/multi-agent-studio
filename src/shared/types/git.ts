@@ -86,9 +86,35 @@ export interface CommitDetail {
 
 export interface MergeConflictFile {
   filePath: string
+  baseContent?: string
   oursContent: string
   theirsContent: string
   mergedContent: string
+  conflictBlocksCount?: number
+}
+
+export type CommitMessageStyle = 'conventional' | 'vietnamese' | 'detailed'
+
+export interface GenerateCommitMessageResult {
+  message: string
+  subject: string
+  body: string
+  source: 'ai' | 'heuristic'
+  provider?: string
+  model?: string
+  stagedCount: number
+  usedUnstaged: boolean
+}
+
+export interface AiConflictResolveResult {
+  filePath: string
+  resolvedContent: string
+  explanation: string
+  hasRemainingMarkers: boolean
+  source: 'ai'
+  provider: string
+  model?: string
+  warnings: string[]
 }
 
 export interface MergeWorktreeResult {

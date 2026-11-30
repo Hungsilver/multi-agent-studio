@@ -180,6 +180,20 @@ function assertSafeRepoFile(repoRoot: string, relPath: string): string {
   return resolvedTarget
 }
 
+const CONFLICT_MARKER_RE = /^(<{7}|={7}|>{7})(\s|$)/m
+const CONFLICT_BLOCK_RE = /^<{7}(?:\s|$)/gm
+
+/** Kiểm tra nội dung còn chứa ký hiệu xung đột Git hay không. */
+export function hasConflictMarkers(content: string): boolean {
+  return CONFLICT_MARKER_RE.test(content)
+}
+
+/** Đếm số vùng xung đột (`<<<<<<<`) trong nội dung file. */
+export function countConflictBlocks(content: string): number {
+  const matches = content.match(CONFLICT_BLOCK_RE)
+  return matches ? matches.length : 0
+}
+
 export async function collectUnmergedConflicts(repoRoot: string): Promise<MergeConflictFile[]> {
   const diffRes = await runGit(repoRoot, ['diff', '--name-only', '--diff-filter=U'])
   if (diffRes.code !== 0 || !diffRes.stdout.trim()) return []
@@ -191,7 +205,8 @@ export async function collectUnmergedConflicts(repoRoot: string): Promise<MergeC
 
   const conflicts: MergeConflictFile[] = []
   for (const rel of files) {
-    const [oursRes, theirsRes] = await Promise.all([
+    const [baseRes, oursRes, theirsRes] = await Promise.all([
+      runGit(repoRoot, ['show', `:1:${rel}`]),
       runGit(repoRoot, ['show', `:2:${rel}`]),
       runGit(repoRoot, ['show', `:3:${rel}`])
     ])
@@ -206,9 +221,11 @@ export async function collectUnmergedConflicts(repoRoot: string): Promise<MergeC
     }
     conflicts.push({
       filePath: rel,
+      baseContent: baseRes.code === 0 ? baseRes.stdout : undefined,
       oursContent: oursRes.code === 0 ? oursRes.stdout : '',
       theirsContent: theirsRes.code === 0 ? theirsRes.stdout : '',
-      mergedContent
+      mergedContent,
+      conflictBlocksCount: countConflictBlocks(mergedContent)
     })
   }
   return conflicts
@@ -321,7 +338,8 @@ export async function resolveMergeConflictFile(
   repoRoot: string,
   filePath: string,
   strategy: 'ours' | 'theirs' | 'custom',
-  customContent?: string
+  customContent?: string,
+  options: { allowMarkers?: boolean } = {}
 ): Promise<{ remaining: MergeConflictFile[] }> {
   const root = await getRepoRoot(repoRoot)
   if (!root) throw new Error('Không tìm thấy repository gốc')
@@ -331,12 +349,30 @@ export async function resolveMergeConflictFile(
   } else if (strategy === 'theirs') {
     await runGitChecked(root, ['checkout', '--theirs', '--', filePath])
   } else {
+    const text = customContent ?? ''
+    if (!options.allowMarkers && hasConflictMarkers(text)) {
+      throw new Error(
+        'File vẫn còn ký hiệu xung đột (<<<<<<< / ======= / >>>>>>>) — hãy xử lý hết trước khi lưu & stage.'
+      )
+    }
     const abs = assertSafeRepoFile(root, filePath)
     fs.mkdirSync(path.dirname(abs), { recursive: true })
-    fs.writeFileSync(abs, customContent ?? '', 'utf8')
+    fs.writeFileSync(abs, text, 'utf8')
   }
 
   await runGitChecked(root, ['add', '--', filePath])
+  return { remaining: await collectUnmergedConflicts(root) }
+}
+
+/** Khôi phục lại file đã resolve nhầm về trạng thái 3-way conflict ban đầu để xử lý lại an toàn. */
+export async function reopenConflictFile(
+  repoRoot: string,
+  filePath: string
+): Promise<{ remaining: MergeConflictFile[] }> {
+  const root = await getRepoRoot(repoRoot)
+  if (!root) throw new Error('Không tìm thấy repository gốc')
+  assertSafeRepoFile(root, filePath)
+  await runGitChecked(root, ['checkout', '-m', '--', filePath])
   return { remaining: await collectUnmergedConflicts(root) }
 }
 

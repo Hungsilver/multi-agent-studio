@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   Check,
@@ -9,13 +9,19 @@ import {
   Minus,
   Plus,
   RotateCcw,
-  Search
+  Search,
+  Sparkles,
+  Wand2
 } from 'lucide-react'
-import type { DiffResult, FileChange, HunkAction, RepoOperationState } from '@shared/types/git'
+import type { CommitMessageStyle, DiffResult, FileChange, HunkAction, RepoOperationState } from '@shared/types/git'
 import { parseUnifiedDiff } from '@shared/utils/diff-hunks'
 import { detectMonacoLanguage } from '../../lib/monaco-setup'
 import { openInVsCodeWithToast } from '../../lib/os-actions'
+import { DEFAULT_GIT_LAYOUT, useGitStore } from '../../stores/useGitStore'
+import { useSettingsStore } from '../../stores/useSettingsStore'
+import { CustomSelect } from '../common/CustomSelect'
 import { MonacoDiffView } from '../common/MonacoDiffView'
+import { ResizeHandle } from '../common/ResizeHandle'
 
 interface GitWorkingCopyViewProps {
   repoDir: string
@@ -24,6 +30,9 @@ interface GitWorkingCopyViewProps {
   activeDiff: DiffResult | null
   opState: RepoOperationState | null
   isDark: boolean
+  compact?: boolean
+  commitDraft: string
+  onChangeCommitDraft: (draft: string) => void
   onSelectFile: (change: FileChange) => void
   onStageFiles: (paths: string[], stage: boolean, all?: boolean) => Promise<void>
   onDiscardFile: (change: FileChange) => Promise<void>
@@ -40,6 +49,9 @@ export function GitWorkingCopyView({
   activeDiff,
   opState,
   isDark,
+  compact = false,
+  commitDraft,
+  onChangeCommitDraft,
   onSelectFile,
   onStageFiles,
   onDiscardFile,
@@ -48,12 +60,24 @@ export function GitWorkingCopyView({
   onResolveConflicts,
   onOpAction
 }: GitWorkingCopyViewProps): React.JSX.Element {
+  const showToast = useSettingsStore((s) => s.showToast)
+  const workingListWidth = useGitStore((s) => s.layout.workingListWidth)
+  const stagedRatio = useGitStore((s) => s.layout.stagedRatio)
+  const composerHeight = useGitStore((s) => s.layout.composerHeight)
+  const updateLayout = useGitStore((s) => s.updateLayout)
+
   const [filterText, setFilterText] = useState('')
   const [diffMode, setDiffMode] = useState<'hunks' | 'sideBySide'>('hunks')
-  const [commitMsg, setCommitMsg] = useState('')
   const [amend, setAmend] = useState(false)
   const [pushAfter, setPushAfter] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [generatingMsg, setGeneratingMsg] = useState(false)
+  const [msgStyle, setMsgStyle] = useState<CommitMessageStyle>('conventional')
+  const [lastMsgMeta, setLastMsgMeta] = useState<{ source: 'ai' | 'heuristic'; provider?: string } | null>(null)
+  const listsContainerRef = useRef<HTMLDivElement | null>(null)
+
+  const commitMsg = commitDraft
+  const setCommitMsg = (next: string): void => onChangeCommitDraft(next)
 
   const filtered = useMemo(() => {
     const q = filterText.trim().toLowerCase()
@@ -88,7 +112,50 @@ export function GitWorkingCopyView({
       if (ok) {
         setCommitMsg('')
         setAmend(false)
+        setLastMsgMeta(null)
       }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleGenerateMessage = async (): Promise<void> => {
+    if (!repoDir || changes.length === 0) return
+    setGeneratingMsg(true)
+    try {
+      const res = await window.workspaceApi.generateCommitMessage(repoDir, { style: msgStyle })
+      setCommitMsg(res.message)
+      setLastMsgMeta({ source: res.source, provider: res.provider })
+      showToast(
+        res.source === 'ai'
+          ? `AI (${res.provider?.toUpperCase()}) đã tạo commit message`
+          : 'Đã tạo commit message tự động từ Git diff',
+        'ok'
+      )
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Không tạo được commit message', 'err')
+    } finally {
+      setGeneratingMsg(false)
+    }
+  }
+
+  const handleAutoCommit = async (): Promise<void> => {
+    if (!repoDir || changes.length === 0 || conflictCount > 0) return
+    setBusy(true)
+    try {
+      const hasStaged = changes.some((c) => c.staged)
+      if (!hasStaged) {
+        await onStageFiles([], true, true)
+      }
+      const gen = await window.workspaceApi.generateCommitMessage(repoDir, { style: msgStyle })
+      const ok = await onCommit(gen.message, { amend: false, pushAfter })
+      if (ok) {
+        setCommitMsg('')
+        setAmend(false)
+        setLastMsgMeta(null)
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Auto Commit thất bại', 'err')
     } finally {
       setBusy(false)
     }
@@ -231,8 +298,9 @@ export function GitWorkingCopyView({
       <div className="flex-1 flex min-h-0 overflow-hidden">
         {/* File Lists */}
         <div
-          className="w-80 shrink-0 border-r flex flex-col min-h-0"
-          style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+          data-git-working-list="true"
+          className="shrink-0 flex flex-col min-h-0"
+          style={{ width: `${compact ? Math.min(workingListWidth, 230) : workingListWidth}px`, backgroundColor: 'var(--surface)' }}
         >
           <div className="p-2 border-b" style={{ borderColor: 'var(--border)' }}>
             <div
@@ -250,9 +318,13 @@ export function GitWorkingCopyView({
             </div>
           </div>
 
-          <div className="flex-1 flex flex-col min-h-0 divide-y" style={{ borderColor: 'var(--border)' }}>
+          <div ref={listsContainerRef} className="flex-1 flex flex-col min-h-0">
             {/* Staged Files */}
-            <div className="flex-1 flex flex-col min-h-0 p-2 space-y-1.5 overflow-hidden">
+            <div
+              data-git-staged-pane="true"
+              className="min-h-0 flex flex-col p-2 space-y-1.5 overflow-hidden shrink-0"
+              style={{ height: `${Math.round(stagedRatio * 100)}%` }}
+            >
               <div className="flex items-center justify-between text-[11px] font-semibold">
                 <span style={{ color: 'var(--ok)' }}>Staged Files ({stagedFiles.length})</span>
                 {stagedFiles.length > 0 && (
@@ -276,6 +348,18 @@ export function GitWorkingCopyView({
                 )}
               </div>
             </div>
+
+            <ResizeHandle
+              direction="vertical"
+              dataResizeHandle="git-staged-split"
+              onDragDelta={(dy) => {
+                const total = listsContainerRef.current?.clientHeight || 400
+                const cur = useGitStore.getState().layout.stagedRatio
+                updateLayout({ stagedRatio: cur + dy / Math.max(150, total) })
+              }}
+              onReset={() => updateLayout({ stagedRatio: DEFAULT_GIT_LAYOUT.stagedRatio })}
+              title="Kéo để chỉnh tỉ lệ khung Staged / Unstaged (Double-click đặt lại)"
+            />
 
             {/* Unstaged Files */}
             <div className="flex-1 flex flex-col min-h-0 p-2 space-y-1.5 overflow-hidden">
@@ -304,6 +388,14 @@ export function GitWorkingCopyView({
             </div>
           </div>
         </div>
+
+        <ResizeHandle
+          direction="horizontal"
+          dataResizeHandle="git-working-list"
+          onDragDelta={(dx) => updateLayout({ workingListWidth: useGitStore.getState().layout.workingListWidth + dx })}
+          onReset={() => updateLayout({ workingListWidth: DEFAULT_GIT_LAYOUT.workingListWidth })}
+          title="Kéo để chỉnh chiều rộng danh sách file thay đổi (Double-click đặt lại)"
+        />
 
         {/* Interactive Diff / Hunk Staging Pane */}
         <div className="flex-1 flex flex-col min-w-0 min-h-0" style={{ backgroundColor: 'var(--bg)' }}>
@@ -508,30 +600,94 @@ export function GitWorkingCopyView({
         </div>
       </div>
 
-      {/* Bottom SourceTree Commit Composer */}
+      <ResizeHandle
+        direction="vertical"
+        dataResizeHandle="git-composer-height"
+        onDragDelta={(dy) => updateLayout({ composerHeight: useGitStore.getState().layout.composerHeight - dy })}
+        onReset={() => updateLayout({ composerHeight: DEFAULT_GIT_LAYOUT.composerHeight })}
+        title="Kéo để chỉnh chiều cao khung Commit (Double-click đặt lại)"
+      />
+
+      {/* Bottom SourceTree Commit Composer + Auto Commit */}
       <div
-        className="border-t p-3 shrink-0 space-y-2 text-xs"
-        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+        data-git-composer-pane="true"
+        className="px-3 py-2 shrink-0 flex flex-col gap-2 text-xs overflow-hidden"
+        style={{ height: `${composerHeight}px`, backgroundColor: 'var(--surface)' }}
       >
-        <div className="flex items-start gap-2.5">
-          <div className="flex-1 space-y-1">
-            <textarea
-              rows={2}
-              value={commitMsg}
-              onChange={(e) => setCommitMsg(e.target.value)}
-              onKeyDown={(e) => {
-                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-                  e.preventDefault()
-                  void submitCommit()
-                }
-              }}
-              placeholder="Nhập Commit message (tiêu đề ngắn ở dòng đầu · Ctrl+Enter để Commit)..."
-              className="w-full p-2 rounded-xl border outline-none resize-none text-xs"
-              style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--border)', color: 'var(--text)' }}
+        <div className="flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <CustomSelect<CommitMessageStyle>
+              value={msgStyle}
+              onChange={setMsgStyle}
+              className="w-36 py-1"
+              preferredPlacement="top"
+              menuMinWidth={200}
+              options={[
+                { value: 'conventional', label: 'Conventional', description: 'feat: / fix: / chore: ngắn gọn' },
+                { value: 'vietnamese', label: 'Tiếng Việt', description: 'Mô tả ngắn bằng tiếng Việt' },
+                { value: 'detailed', label: 'Chi tiết + Bullet', description: 'Tiêu đề + gạch đầu dòng thay đổi' }
+              ]}
             />
+            <button
+              type="button"
+              data-git-auto-msg-btn="true"
+              disabled={busy || generatingMsg || changes.length === 0}
+              onClick={() => void handleGenerateMessage()}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-lg border font-medium btn-ghost cursor-pointer disabled:opacity-45"
+              style={{ borderColor: 'color-mix(in srgb, var(--accent) 45%, transparent)', color: 'var(--accent)' }}
+              title="Đọc diff hiện tại để sinh Commit message tự động"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>{generatingMsg ? 'Đang tạo…' : 'Tạo message AI'}</span>
+            </button>
+
+            <button
+              type="button"
+              data-git-auto-commit-btn="true"
+              disabled={busy || generatingMsg || changes.length === 0 || conflictCount > 0}
+              onClick={() => void handleAutoCommit()}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-lg border font-medium btn-ghost cursor-pointer disabled:opacity-45"
+              style={{ borderColor: 'var(--ok)', color: 'var(--ok)' }}
+              title="Tự động Stage tất cả (nếu chưa stage), tạo Commit message & Commit luôn"
+            >
+              <Wand2 className="w-3.5 h-3.5" />
+              <span>Auto Commit</span>
+            </button>
+
+            {lastMsgMeta && (
+              <span
+                className="px-2 py-0.5 rounded-full text-[10px] border"
+                style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}
+              >
+                {lastMsgMeta.source === 'ai' ? `AI (${lastMsgMeta.provider?.toUpperCase()})` : 'Rule diff'}
+              </span>
+            )}
           </div>
 
-          <div className="w-56 shrink-0 flex flex-col gap-1.5">
+          <span
+            className="font-mono text-[10.5px] shrink-0"
+            style={{ color: firstLineLen > 72 ? 'var(--warn)' : 'var(--muted)' }}
+          >
+            {firstLineLen}/72 ký tự
+          </span>
+        </div>
+
+        <div className="flex-1 min-h-0 flex items-stretch gap-2.5">
+          <textarea
+            value={commitMsg}
+            onChange={(e) => setCommitMsg(e.target.value)}
+            onKeyDown={(e) => {
+              if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                e.preventDefault()
+                void submitCommit()
+              }
+            }}
+            placeholder="Nhập Commit message (tiêu đề ngắn ở dòng đầu · Ctrl+Enter để Commit)..."
+            className="flex-1 min-h-0 p-2 rounded-xl border outline-none resize-none text-xs"
+            style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--border)', color: 'var(--text)' }}
+          />
+
+          <div className="w-56 shrink-0 flex flex-col justify-between gap-1.5">
             <button
               type="button"
               data-git-commit-btn="true"
@@ -568,12 +724,6 @@ export function GitWorkingCopyView({
                 />
                 <span>Commit &amp; Push</span>
               </label>
-              <span
-                className="font-mono text-[10px]"
-                style={{ color: firstLineLen > 72 ? 'var(--warn)' : 'var(--muted)' }}
-              >
-                {firstLineLen}/72
-              </span>
             </div>
           </div>
         </div>

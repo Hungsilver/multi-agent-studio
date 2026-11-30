@@ -122,8 +122,14 @@ const api: WorkspaceApi = {
   prepareAndMergeWorktree: (repoRoot, worktreePath, worktreeBranch, options) =>
     ipcRenderer.invoke('git:prepareMergeWorktree', repoRoot, worktreePath, worktreeBranch, options),
   getMergeConflictStatus: (repoRoot) => ipcRenderer.invoke('git:getMergeConflicts', repoRoot),
-  resolveMergeConflictFile: (repoRoot, filePath, strategy, customContent) =>
-    ipcRenderer.invoke('git:resolveMergeConflict', repoRoot, filePath, strategy, customContent),
+  resolveMergeConflictFile: (repoRoot, filePath, strategy, customContent, options) =>
+    ipcRenderer.invoke('git:resolveMergeConflict', repoRoot, filePath, strategy, customContent, options),
+  reopenConflictFile: (repoRoot, filePath) =>
+    ipcRenderer.invoke('git:reopenConflictFile', repoRoot, filePath),
+  aiResolveConflictFile: (repoRoot, filePath, options) =>
+    ipcRenderer.invoke('git:aiResolveConflict', repoRoot, filePath, options),
+  generateCommitMessage: (dir, options) =>
+    ipcRenderer.invoke('git:generateCommitMessage', dir, options),
   finalizeWorktreeMerge: (repoRoot, action, commitMessage) =>
     ipcRenderer.invoke('git:finalizeMerge', repoRoot, action, commitMessage),
 
