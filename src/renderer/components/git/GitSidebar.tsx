@@ -13,6 +13,7 @@ import {
   Play,
   Plus,
   RotateCcw,
+  Search,
   Tag,
   Trash2
 } from 'lucide-react'
@@ -21,9 +22,11 @@ import type { BranchInfo, StashEntry, WorktreeInfo } from '@shared/types/git'
 export type GitMainTab = 'status' | 'history'
 
 interface GitSidebarProps {
+  width: number
   activeTab: GitMainTab
   onChangeTab: (tab: GitMainTab) => void
   changesCount: number
+  conflictCount?: number
   branches: BranchInfo[]
   stashes: StashEntry[]
   worktrees: WorktreeInfo[]
@@ -74,9 +77,11 @@ function SectionHeader({
 }
 
 export function GitSidebar({
+  width,
   activeTab,
   onChangeTab,
   changesCount,
+  conflictCount = 0,
   branches,
   stashes,
   worktrees,
@@ -99,16 +104,19 @@ export function GitSidebar({
   const [openTags, setOpenTags] = useState(true)
   const [openStashes, setOpenStashes] = useState(true)
   const [openWorktrees, setOpenWorktrees] = useState(false)
+  const [refFilter, setRefFilter] = useState('')
 
-  const localBranches = branches.filter((b) => b.kind === 'local')
-  const remoteBranches = branches.filter((b) => b.kind === 'remote')
-  const tags = branches.filter((b) => b.kind === 'tag')
+  const q = refFilter.trim().toLowerCase()
+  const localBranches = branches.filter((b) => b.kind === 'local' && (!q || b.name.toLowerCase().includes(q)))
+  const remoteBranches = branches.filter((b) => b.kind === 'remote' && (!q || b.name.toLowerCase().includes(q)))
+  const tags = branches.filter((b) => b.kind === 'tag' && (!q || b.name.toLowerCase().includes(q)))
 
   return (
     <aside
       aria-label="SourceTree Sidebar"
-      className="w-64 shrink-0 border-r flex flex-col min-h-0 overflow-y-auto p-2 space-y-3 text-xs select-none"
-      style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+      data-git-sidebar="true"
+      className="shrink-0 border-r flex flex-col min-h-0 overflow-y-auto p-2 space-y-3 text-xs select-none"
+      style={{ width: `${width}px`, backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
     >
       {/* WORKSPACE VIEWS */}
       <div className="space-y-1">
@@ -129,14 +137,25 @@ export function GitSidebar({
             <FileDiff className="w-3.5 h-3.5" />
             <span>File Status</span>
           </span>
-          {changesCount > 0 && (
-            <span
-              className="px-1.5 py-0.2 rounded-full text-[10px] font-mono font-semibold"
-              style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
-            >
-              {changesCount}
-            </span>
-          )}
+          <span className="flex items-center gap-1">
+            {conflictCount > 0 && (
+              <span
+                className="px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold text-white"
+                style={{ backgroundColor: 'var(--err)' }}
+                title={`${conflictCount} file xung đột`}
+              >
+                !{conflictCount}
+              </span>
+            )}
+            {changesCount > 0 && (
+              <span
+                className="px-1.5 py-0.2 rounded-full text-[10px] font-mono font-semibold"
+                style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+              >
+                {changesCount}
+              </span>
+            )}
+          </span>
         </button>
 
         <button
@@ -154,6 +173,22 @@ export function GitSidebar({
             <span>History (Graph)</span>
           </span>
         </button>
+
+        {branches.length > 8 && (
+          <div
+            className="mt-1 flex items-center gap-1.5 px-2 py-1 rounded-lg border"
+            style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--border)' }}
+          >
+            <Search className="w-3 h-3 shrink-0" style={{ color: 'var(--muted)' }} />
+            <input
+              value={refFilter}
+              onChange={(e) => setRefFilter(e.target.value)}
+              placeholder="Lọc branch / tag..."
+              className="w-full bg-transparent outline-none text-[11px]"
+              style={{ color: 'var(--text)' }}
+            />
+          </div>
+        )}
       </div>
 
       {/* LOCAL BRANCHES */}

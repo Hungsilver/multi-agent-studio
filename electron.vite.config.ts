@@ -22,6 +22,14 @@ export default defineConfig({
     }
   },
   renderer: {
+    server: {
+      port: 58386,
+      strictPort: true
+    },
+    preview: {
+      port: 58386,
+      strictPort: true
+    },
     resolve: {
       alias: {
         '@shared': resolve('src/shared'),

@@ -3,7 +3,7 @@ import path from 'node:path'
 import { BrowserWindow, clipboard, dialog, ipcMain, shell } from 'electron'
 import { PROVIDERS } from '@shared/constants/providers'
 import type { AiAttachment, ProviderId } from '@shared/types/ai'
-import type { FileChange, GitGraphQuery, HunkAction, ResetMode } from '@shared/types/git'
+import type { CommitMessageStyle, FileChange, GitGraphQuery, HunkAction, ResetMode } from '@shared/types/git'
 import type { PromptTemplate } from '@shared/types/governance'
 import type { CreateSessionRequest, SendPromptRequest } from '@shared/types/ipc'
 import type { AppSettings, PtyCreateOptions } from '@shared/types/workspace'
@@ -70,6 +70,7 @@ import {
   pushBranchForMr,
   switchBranch
 } from '../git/graph-service'
+import { aiResolveConflictFile, generateCommitMessage } from '../git/git-ai-service'
 import {
   createIsolatedWorktree,
   finalizeWorktreeMerge,
@@ -78,6 +79,7 @@ import {
   mergeWorktreeBranch,
   prepareAndMergeWorktree,
   removeWorktree,
+  reopenConflictFile,
   resolveMergeConflictFile
 } from '../git/worktree-service'
 import type { AppsBatchAction, AppsCatalogConfig, DevAppConfig } from '@shared/types/apps'
@@ -490,8 +492,27 @@ export function registerIpcHandlers(params: {
   ipcMain.handle('git:getMergeConflicts', (_e, repoRoot: string) => getMergeConflictStatus(repoRoot))
   ipcMain.handle(
     'git:resolveMergeConflict',
-    (_e, repoRoot: string, filePath: string, strategy: 'ours' | 'theirs' | 'custom', customContent?: string) =>
-      resolveMergeConflictFile(repoRoot, filePath, strategy, customContent)
+    (
+      _e,
+      repoRoot: string,
+      filePath: string,
+      strategy: 'ours' | 'theirs' | 'custom',
+      customContent?: string,
+      options?: { allowMarkers?: boolean }
+    ) => resolveMergeConflictFile(repoRoot, filePath, strategy, customContent, options)
+  )
+  ipcMain.handle('git:reopenConflictFile', (_e, repoRoot: string, filePath: string) =>
+    reopenConflictFile(repoRoot, filePath)
+  )
+  ipcMain.handle(
+    'git:aiResolveConflict',
+    (_e, repoRoot: string, filePath: string, options?: { provider?: ProviderId; extraInstruction?: string }) =>
+      aiResolveConflictFile(repoRoot, filePath, options, repo.getSettings())
+  )
+  ipcMain.handle(
+    'git:generateCommitMessage',
+    (_e, dir: string, options?: { provider?: ProviderId; style?: CommitMessageStyle; stagedOnly?: boolean }) =>
+      generateCommitMessage(dir, options, repo.getSettings())
   )
   ipcMain.handle(
     'git:finalizeMerge',

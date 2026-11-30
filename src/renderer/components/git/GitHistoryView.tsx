@@ -14,8 +14,10 @@ import {
 } from 'lucide-react'
 import type { BranchInfo, CommitDetail, CommitNode, DiffResult, GitGraphQuery } from '@shared/types/git'
 import { detectMonacoLanguage } from '../../lib/monaco-setup'
+import { DEFAULT_GIT_LAYOUT, useGitStore } from '../../stores/useGitStore'
 import { CustomSelect } from '../common/CustomSelect'
 import { MonacoDiffView } from '../common/MonacoDiffView'
+import { ResizeHandle } from '../common/ResizeHandle'
 
 const LANE_COLORS = ['#6366F1', '#10A37F', '#3B82F6', '#F59E0B', '#EC4899', '#8B5CF6', '#14B8A6']
 
@@ -89,7 +91,9 @@ export function GitHistoryView({
   const [searchInput, setSearchInput] = useState(query.search ?? '')
   const [authorInput, setAuthorInput] = useState(query.author ?? '')
   const [selectedCommitFile, setSelectedCommitFile] = useState<string>('')
-  const [detailHeight, setDetailHeight] = useState(280)
+  const detailHeight = useGitStore((s) => s.layout.historyDetailHeight)
+  const historyFilesWidth = useGitStore((s) => s.layout.historyFilesWidth)
+  const updateLayout = useGitStore((s) => s.updateLayout)
 
   const [menuCommit, setMenuCommit] = useState<CommitNode | null>(null)
   const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null)
@@ -124,22 +128,6 @@ export function GitHistoryView({
     const top = Math.max(8, Math.min(window.innerHeight - height - 8, y))
     setMenuCommit(commit)
     setMenuPos({ top, left })
-  }
-
-  const startResizeDetail = (e: React.MouseEvent): void => {
-    e.preventDefault()
-    const startY = e.clientY
-    const startH = detailHeight
-    const onMove = (mv: MouseEvent): void => {
-      const next = Math.max(180, Math.min(window.innerHeight - 240, startH + (startY - mv.clientY)))
-      setDetailHeight(next)
-    }
-    const onUp = (): void => {
-      window.removeEventListener('mousemove', onMove)
-      window.removeEventListener('mouseup', onUp)
-    }
-    window.addEventListener('mousemove', onMove)
-    window.addEventListener('mouseup', onUp)
   }
 
   const branchOptions = useMemo(
@@ -390,10 +378,11 @@ export function GitHistoryView({
           className="border-t flex flex-col shrink-0"
           style={{ height: `${detailHeight}px`, borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
         >
-          <div
-            onMouseDown={startResizeDetail}
-            className="h-1.5 shrink-0 cursor-row-resize hover:bg-indigo-500/40"
-            style={{ backgroundColor: 'var(--border)' }}
+          <ResizeHandle
+            direction="vertical"
+            dataResizeHandle="git-stash-detail"
+            onDragDelta={(dy) => updateLayout({ historyDetailHeight: useGitStore.getState().layout.historyDetailHeight - dy })}
+            onReset={() => updateLayout({ historyDetailHeight: DEFAULT_GIT_LAYOUT.historyDetailHeight })}
           />
           <div className="px-3 py-1.5 border-b flex items-center justify-between text-xs" style={{ backgroundColor: 'var(--header)', borderColor: 'var(--border)' }}>
             <span className="font-semibold flex items-center gap-1.5">
@@ -441,15 +430,20 @@ export function GitHistoryView({
             className="border-t flex flex-col shrink-0"
             style={{ height: `${detailHeight}px`, borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
           >
-            <div
-              onMouseDown={startResizeDetail}
-              className="h-1.5 shrink-0 cursor-row-resize hover:bg-indigo-500/40"
-              style={{ backgroundColor: 'var(--border)' }}
-              title="Kéo để chỉnh chiều cao khung Commit Inspector"
+            <ResizeHandle
+              direction="vertical"
+              dataResizeHandle="git-history-detail"
+              onDragDelta={(dy) => updateLayout({ historyDetailHeight: useGitStore.getState().layout.historyDetailHeight - dy })}
+              onReset={() => updateLayout({ historyDetailHeight: DEFAULT_GIT_LAYOUT.historyDetailHeight })}
+              title="Kéo để chỉnh chiều cao khung Commit Inspector (Double-click đặt lại)"
             />
             <div className="flex-1 flex min-h-0 overflow-hidden">
               {/* Left: Metadata & Files */}
-              <div className="w-80 shrink-0 border-r flex flex-col min-h-0" style={{ borderColor: 'var(--border)' }}>
+              <div
+                data-git-history-files="true"
+                className="shrink-0 flex flex-col min-h-0"
+                style={{ width: `${historyFilesWidth}px` }}
+              >
                 <div className="p-2.5 border-b text-[11px] space-y-1 overflow-y-auto max-h-40 shrink-0" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--header)' }}>
                   <div className="flex items-center justify-between gap-1">
                     <span className="font-mono font-semibold" style={{ color: 'var(--accent)' }}>
@@ -499,6 +493,14 @@ export function GitHistoryView({
                   })}
                 </div>
               </div>
+
+              <ResizeHandle
+                direction="horizontal"
+                dataResizeHandle="git-history-files"
+                onDragDelta={(dx) => updateLayout({ historyFilesWidth: useGitStore.getState().layout.historyFilesWidth + dx })}
+                onReset={() => updateLayout({ historyFilesWidth: DEFAULT_GIT_LAYOUT.historyFilesWidth })}
+                title="Kéo để chỉnh chiều rộng danh sách file commit (Double-click đặt lại)"
+              />
 
               {/* Right: Commit File Diff */}
               <div className="flex-1 min-w-0 min-h-0" style={{ backgroundColor: 'var(--bg)' }}>
