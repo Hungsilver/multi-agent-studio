@@ -1,0 +1,32 @@
+[package]
+name = "app-tauri"
+version.workspace = true
+edition.workspace = true
+description = "Multi-Agent Studio desktop shell (Tauri 2). Thin: windows, dialogs, push transport."
+
+[[bin]]
+name = "multi-agent-studio"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+mas-core.workspace = true
+mas-app = { path = "../mas-app" }
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+parking_lot.workspace = true
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-window-state = "2"
+
+[features]
+# Expose the core over a localhost WebSocket for browser-based UI testing.
+# Only meaningful in debug builds; see mas_app::bridge.
+dev-bridge = []

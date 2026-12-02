@@ -1,0 +1,243 @@
+//! OS integration that is not tied to a window: VS Code, update checks.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use mas_core::contracts::{TerminalSpec, Terminals};
+use mas_core::{fail, route, AppError, Ctx, Module, Result, Router};
+use serde::Serialize;
+
+pub const REPO_OWNER: &str = "Hungsilver";
+pub const REPO_NAME: &str = "multi-agent-studio";
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+pub fn repo_url() -> String {
+    format!("https://github.com/{REPO_OWNER}/{REPO_NAME}")
+}
+pub fn releases_url() -> String {
+    format!("{}/releases", repo_url())
+}
+
+/// Locate `Code.exe` directly (no `code.cmd` + shell). `AICT_VSCODE_PATH` overrides.
+pub fn find_vscode(env: &dyn Fn(&str) -> Option<String>, exists: &dyn Fn(&Path) -> bool) -> Option<PathBuf> {
+    let mut c: Vec<PathBuf> = Vec::new();
+    if let Some(p) = env("AICT_VSCODE_PATH") {
+        c.push(PathBuf::from(p));
+    }
+    if let Some(l) = env("LOCALAPPDATA") {
+        c.push(Path::new(&l).join("Programs").join("Microsoft VS Code").join("Code.exe"));
+    }
+    for base in ["ProgramFiles", "ProgramFiles(x86)"] {
+        if let Some(b) = env(base) {
+            c.push(Path::new(&b).join("Microsoft VS Code").join("Code.exe"));
+        }
+    }
+    for dir in mas_proc::enriched_path().split(';').filter(|d| !d.is_empty()) {
+        if exists(&Path::new(dir).join("code.cmd")) {
+            c.push(Path::new(dir).join("..").join("Code.exe"));
+        }
+    }
+    c.into_iter().find(|p| exists(p))
+}
+
+pub fn open_in_vscode(target: &str) -> Result<()> {
+    let p = Path::new(target);
+    if target.is_empty() || !p.is_absolute() || !p.exists() {
+        fail!("INVALID_INPUT", "Đường dẫn không hợp lệ hoặc không tồn tại: {}", if target.is_empty() { "(trống)" } else { target });
+    }
+    let launcher = find_vscode(&|k| std::env::var(k).ok(), &|p| p.exists()).ok_or_else(|| {
+        AppError::new("NOT_INSTALLED", "Không tìm thấy VS Code (Code.exe). Hãy cài VS Code hoặc đặt biến môi trường AICT_VSCODE_PATH.")
+    })?;
+    // Detached: VS Code outlives the studio; the path is a separate argument, never shell-parsed.
+    std::process::Command::new(&launcher)
+        .arg(target)
+        .envs(mas_proc::enriched_env(&["ELECTRON_RUN_AS_NODE"]))
+        .spawn()
+        .map_err(|e| AppError::new("SPAWN", format!("Không khởi chạy được VS Code: {e}")))?;
+    Ok(())
+}
+
+pub fn compare_semver(a: &str, b: &str) -> std::cmp::Ordering {
+    let parse = |v: &str| -> Vec<u64> {
+        v.trim().trim_start_matches(['v', 'V']).split('-').next().unwrap_or("").split('.').map(|n| n.parse().unwrap_or(0)).collect()
+    };
+    let (pa, pb) = (parse(a), parse(b));
+    for i in 0..pa.len().max(pb.len()).max(3) {
+        let o = pa.get(i).unwrap_or(&0).cmp(pb.get(i).unwrap_or(&0));
+        if o.is_ne() {
+            return o;
+        }
+    }
+    std::cmp::Ordering::Equal
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateInfo {
+    pub current_version: String,
+    pub install_mode: &'static str,
+    pub repo_url: String,
+    pub releases_url: String,
+    pub status: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub latest_version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub release_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub release_notes: Option<String>,
+    pub message: String,
+}
+
+fn install_mode() -> &'static str {
+    if cfg!(debug_assertions) {
+        "source"
+    } else {
+        "packaged"
+    }
+}
+
+fn info(status: &'static str, message: String) -> UpdateInfo {
+    UpdateInfo {
+        current_version: VERSION.into(),
+        install_mode: install_mode(),
+        repo_url: repo_url(),
+        releases_url: releases_url(),
+        status,
+        latest_version: None,
+        release_url: Some(releases_url()),
+        release_notes: None,
+        message,
+    }
+}
+
+pub async fn check_update() -> UpdateInfo {
+    let client = match reqwest::Client::builder().timeout(Duration::from_secs(8)).build() {
+        Ok(c) => c,
+        Err(e) => return info("error", format!("Lỗi kết nối khi kiểm tra cập nhật: {e}")),
+    };
+    let mut req = client
+        .get(format!("https://api.github.com/repos/{REPO_OWNER}/{REPO_NAME}/releases/latest"))
+        .header("Accept", "application/vnd.github+json")
+        .header("User-Agent", "Multi-Agent-Studio");
+    if let Ok(t) = std::env::var("GITHUB_TOKEN").or_else(|_| std::env::var("GH_TOKEN")) {
+        req = req.bearer_auth(t);
+    }
+    let res = match req.send().await {
+        Ok(r) => r,
+        Err(e) => return info("error", format!("Lỗi kết nối khi kiểm tra cập nhật: {e}")),
+    };
+    let status = res.status().as_u16();
+    if matches!(status, 401 | 403 | 404) {
+        return info(
+            "private-or-unreachable",
+            "Repository đang ở chế độ Private (hoặc chưa có bản Release). Hãy mở trang GitHub Releases trên trình duyệt đã đăng nhập để tải bản mới nhất.".into(),
+        );
+    }
+    if !res.status().is_success() {
+        return info("error", format!("Không thể kiểm tra cập nhật (HTTP {status})."));
+    }
+    let data: serde_json::Value = match res.json().await {
+        Ok(v) => v,
+        Err(e) => return info("error", format!("Phản hồi không hợp lệ: {e}")),
+    };
+    let latest = data["tag_name"].as_str().unwrap_or("").trim().trim_start_matches(['v', 'V']).to_string();
+    let release_url = data["html_url"].as_str().map(String::from).unwrap_or_else(releases_url);
+    if !latest.is_empty() && compare_semver(&latest, VERSION).is_gt() {
+        let notes: String = data["body"].as_str().unwrap_or("").chars().take(600).collect();
+        return UpdateInfo {
+            status: "update-available",
+            latest_version: Some(latest.clone()),
+            release_url: Some(release_url),
+            release_notes: (!notes.is_empty()).then_some(notes),
+            message: format!("Đã có phiên bản mới v{latest} (bạn đang dùng v{VERSION}). Mở Releases để tải bộ cài mới."),
+            ..info("update-available", String::new())
+        };
+    }
+    UpdateInfo {
+        latest_version: Some(if latest.is_empty() { VERSION.into() } else { latest }),
+        release_url: Some(release_url),
+        ..info("up-to-date", format!("Bạn đang dùng phiên bản mới nhất (v{VERSION})."))
+    }
+}
+
+/// Repository root when running from a source checkout (debug builds only).
+fn source_root() -> Option<PathBuf> {
+    if !cfg!(debug_assertions) {
+        return None;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
+    root.join(".git").exists().then(|| mas_core::paths::normalize(&root))
+}
+
+pub struct SystemModule {
+    ctx: Arc<Ctx>,
+}
+
+impl SystemModule {
+    pub fn new(ctx: Arc<Ctx>) -> Arc<Self> {
+        Arc::new(Self { ctx })
+    }
+}
+
+impl Module for SystemModule {
+    fn id(&self) -> &'static str {
+        "system"
+    }
+    fn routes(self: Arc<Self>, r: &mut Router) {
+        r.add("openInVsCode", |a: mas_core::Args| async move {
+            let p: String = a.get(0)?;
+            tokio::task::spawn_blocking(move || open_in_vscode(&p)).await?
+        });
+        r.add("checkAppUpdate", |_a: mas_core::Args| async move { Ok(check_update().await) });
+        route!(r, self, "runSourceUpdate", |s, _a| {
+            let Some(root) = source_root() else {
+                return Err(AppError::new(
+                    "UNSUPPORTED",
+                    "Bản cài đặt dùng trình cập nhật tích hợp. Cập nhật từ Git chỉ dành cho bản chạy từ mã nguồn.",
+                ));
+            };
+            let term = s.ctx.get::<dyn Terminals>().ok_or_else(|| AppError::internal("Terminal chưa sẵn sàng"))?;
+            let info = term.spawn(TerminalSpec {
+                cwd: root,
+                title: "Cập nhật từ Git".into(),
+                program: Some("powershell.exe".into()),
+                args: vec![
+                    "-NoLogo".into(),
+                    "-NoExit".into(),
+                    "-Command".into(),
+                    "git pull --ff-only origin main; cd ui; npm install; cd ..; cargo build -p app-tauri".into(),
+                ],
+                ..Default::default()
+            })?;
+            Ok(serde_json::json!({ "ptyId": info.id }))
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn semver_compare() {
+        assert!(compare_semver("2.1.0", "2.0.9").is_gt());
+        assert!(compare_semver("v2.0.0", "2.0.0").is_eq());
+        assert!(compare_semver("2.0.0-beta", "2.0.1").is_lt());
+    }
+
+    #[test]
+    fn finds_vscode_via_override() {
+        let found = find_vscode(
+            &|k| (k == "AICT_VSCODE_PATH").then(|| "C:/fake/Code.exe".to_string()),
+            &|p| p == Path::new("C:/fake/Code.exe"),
+        );
+        assert_eq!(found, Some(PathBuf::from("C:/fake/Code.exe")));
+    }
+
+    #[test]
+    fn vscode_rejects_bad_paths() {
+        assert_eq!(open_in_vscode("").unwrap_err().code, "INVALID_INPUT");
+        assert_eq!(open_in_vscode("relative/x").unwrap_err().code, "INVALID_INPUT");
+    }
+}
