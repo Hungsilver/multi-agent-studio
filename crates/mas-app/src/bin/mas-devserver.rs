@@ -14,7 +14,11 @@ use mas_core::Paths;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    let paths = Paths::resolve();
+    // Own data folder by default: never share a live SQLite file with the desktop app.
+    let paths = match std::env::var_os("MAS_DATA_DIR") {
+        Some(_) => Paths::resolve(),
+        None => Paths::at(Paths::resolve().data_dir.with_file_name("MultiAgentStudio2-dev")),
+    };
     let _guard = init_tracing(&paths);
     let port: u16 = std::env::var("MAS_BRIDGE_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(17420);
     let token = std::env::var("MAS_BRIDGE_TOKEN").ok();

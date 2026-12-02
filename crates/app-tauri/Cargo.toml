@@ -28,6 +28,8 @@ tauri-plugin-window-state = "2"
 tauri-plugin-notification = "2"
 
 [features]
+# Serve the bundled UI (ui/dist) instead of the Vite dev server. `tauri build` enables it.
+custom-protocol = ["tauri/custom-protocol"]
 # Expose the core over a localhost WebSocket for browser-based UI testing.
 # Only meaningful in debug builds; see mas_app::bridge.
 dev-bridge = []
