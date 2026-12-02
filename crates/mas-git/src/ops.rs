@@ -668,4 +668,62 @@ mod tests {
         assert_eq!(add_to_gitignore(&dir, "dist/").await.unwrap(), "Đã thêm \"dist/\" vào .gitignore.");
         assert!(add_to_gitignore(&dir, "dist/").await.unwrap().contains("đã có"));
     }
+
+    #[tokio::test]
+    async fn remotes_push_pull_tags_and_clone_validation() {
+        let (_d, root) = temp_repo().await;
+        let dir = s(&root);
+        let bare_dir = tempfile::tempdir().unwrap();
+        let bare = mas_core::paths::dunce_canon(bare_dir.path()).unwrap();
+        ck(&bare, &["init", "-q", "--bare", "-b", "main"]).await.unwrap();
+        let url = s(&bare).replace('\\', "/");
+
+        add_remote(&dir, "origin", &url).await.unwrap();
+        assert!(add_remote(&dir, "bad", "has space").await.is_err());
+        let r = list_remotes(&dir).await;
+        assert_eq!((r[0].name.as_str(), r[0].fetch_url.as_str()), ("origin", url.as_str()));
+
+        // First push sets upstream automatically.
+        push(&dir, false, false).await.unwrap();
+        assert_eq!(crate::status::summary(&dir, false).await.upstream.as_deref(), Some("origin/main"));
+
+        create_tag(&dir, "v1.0", None, None).await.unwrap();
+        push_tag(&dir, "v1.0", None).await.unwrap();
+        assert!(git(&bare, &["tag"]).await.stdout.contains("v1.0"));
+        delete_remote_tag(&dir, "v1.0", None).await.unwrap();
+        assert!(!git(&bare, &["tag"]).await.stdout.contains("v1.0"));
+
+        create_branch(&dir, "feature/x", None, true).await.unwrap();
+        push(&dir, false, false).await.unwrap();
+        assert!(git(&bare, &["branch"]).await.stdout.contains("feature/x"));
+        delete_remote_branch(&dir, "origin", "feature/x").await.unwrap();
+        assert!(!git(&bare, &["branch"]).await.stdout.contains("feature/x"));
+
+        // Another clone pushes; we fetch and pull it.
+        let other_dir = tempfile::tempdir().unwrap();
+        let other = other_dir.path().join("o");
+        ck(other_dir.path(), &["clone", "-q", &url, &s(&other)]).await.unwrap();
+        for a in [vec!["config", "user.email", "o@e.st"], vec!["config", "user.name", "O"], vec!["config", "commit.gpgsign", "false"]] {
+            ck(&other, &a).await.unwrap();
+        }
+        write(&other, "remote.txt", "from other\n");
+        ck(&other, &["add", "-A"]).await.unwrap();
+        ck(&other, &["commit", "-qm", "remote change"]).await.unwrap();
+        ck(&other, &["push", "-q", "origin", "main"]).await.unwrap();
+        ck(&root, &["checkout", "-q", "main"]).await.unwrap();
+        fetch_all(&dir, true).await.unwrap();
+        assert_eq!(crate::status::summary(&dir, false).await.behind, 1);
+        assert!(pull(&dir, false).await.unwrap().ok);
+        assert!(root.join("remote.txt").exists());
+
+        set_remote_url(&dir, "origin", "https://example.com/x.git").await.unwrap();
+        assert_eq!(list_remotes(&dir).await[0].push_url, "https://example.com/x.git");
+        remove_remote(&dir, "origin").await.unwrap();
+        assert!(list_remotes(&dir).await.is_empty());
+
+        // Clone only accepts real remote URLs and never overwrites an existing folder.
+        assert!(clone("--upload-pack=evil", &dir, None).await.is_err());
+        assert!(clone("C:/local/path", &dir, None).await.is_err());
+        assert!(clone("https://example.com/x.git", &dir, Some(".".into())).await.is_err());
+    }
 }
