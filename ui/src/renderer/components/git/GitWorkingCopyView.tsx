@@ -27,7 +27,7 @@ import {
 } from 'lucide-react'
 import type { DiffResult, FileChange, HunkAction, RepoOperationState } from '@shared/types/git'
 import { parseUnifiedDiff } from '@shared/utils/diff-hunks'
-import { detectMonacoLanguage } from '../../lib/monaco-setup'
+import { detectMonacoLanguage } from '../../lib/monaco-language'
 import { openInExplorerWithToast, openInVsCodeWithToast } from '../../lib/os-actions'
 import { MonacoDiffView } from '../common/MonacoDiffView'
 

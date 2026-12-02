@@ -26,7 +26,7 @@ import {
   resolveSingleConflictBlock,
   type ConflictBlockChoice
 } from '@shared/utils/conflict-parser'
-import { detectMonacoLanguage } from '../../lib/monaco-setup'
+import { detectMonacoLanguage } from '../../lib/monaco-language'
 import { useGitStore } from '../../stores/useGitStore'
 import { useSettingsStore } from '../../stores/useSettingsStore'
 import { MonacoCodeView } from '../common/MonacoCodeView'

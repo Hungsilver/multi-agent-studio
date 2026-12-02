@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Check, Code2, Copy, Download, Eye, Moon, Sun, ZoomIn, ZoomOut } from 'lucide-react'
 import { THEMES } from '@shared/constants/themes'
-import { detectMonacoLanguage } from '../../lib/monaco-setup'
+import { detectMonacoLanguage } from '../../lib/monaco-language'
 import { useSettingsStore } from '../../stores/useSettingsStore'
 import type { InspectorArtifactPayload } from '../../stores/useWorkspaceTabsStore'
 import { MessageMarkdown } from '../ai/MessageMarkdown'

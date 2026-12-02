@@ -3,7 +3,6 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Check, Copy, Globe, Sparkles } from 'lucide-react'
 import { THEMES } from '@shared/constants/themes'
-import { highlightCodeBlock } from '../../lib/shiki-highlighter'
 import { useSettingsStore } from '../../stores/useSettingsStore'
 import { useWorkspaceTabsStore } from '../../stores/useWorkspaceTabsStore'
 
@@ -41,7 +40,8 @@ function CodeBlock({ className, children }: { className?: string; children: stri
   useEffect(() => {
     let cancelled = false
     const timer = setTimeout(() => {
-      void highlightCodeBlock(code, lang, isDark)
+      void import('../../lib/shiki-highlighter')
+        .then((m) => m.highlightCodeBlock(code, lang, isDark))
         .then((res) => {
           if (!cancelled) setHtml(res)
         })

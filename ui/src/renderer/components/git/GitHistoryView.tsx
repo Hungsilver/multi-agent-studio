@@ -27,7 +27,7 @@ import type {
   ReflogEntry
 } from '@shared/types/git'
 import { parseUnifiedDiff } from '@shared/utils/diff-hunks'
-import { detectMonacoLanguage } from '../../lib/monaco-setup'
+import { detectMonacoLanguage } from '../../lib/monaco-language'
 import { CustomSelect } from '../common/CustomSelect'
 import { MonacoDiffView } from '../common/MonacoDiffView'
 

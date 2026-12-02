@@ -1,17 +1,9 @@
-import { Component, useEffect, type ErrorInfo, type ReactNode } from 'react'
+import { Component, lazy, Suspense, useEffect, useState, type ErrorInfo, type ReactNode } from 'react'
 import { ArrowLeft, X } from 'lucide-react'
 import { AiWorkstation } from './components/ai/AiWorkstation'
 import { XTermInstance } from './components/ai/EmbeddedTerminalPane'
 import { SessionSidebar } from './components/ai/SessionSidebar'
-import { UsageDashboard } from './components/analytics/UsageDashboard'
-import { AppsWorkspace } from './components/apps/AppsWorkspace'
-import { DatabaseWorkspace } from './components/database/DatabaseWorkspace'
-import { GitWorkspace } from './components/git/GitWorkspace'
-import { GovernanceStudio } from './components/governance/GovernanceStudio'
-import { FileViewerPanel } from './components/inspector/FileViewerPanel'
-import { LiveWebPreviewPanel } from './components/inspector/LiveWebPreviewPanel'
 import { AppShell } from './components/layout/AppShell'
-import { SettingsView } from './components/settings/SettingsView'
 import appAvatar from './assets/app-avatar.png'
 import { useAiStore } from './stores/useAiStore'
 import { useAppsStore } from './stores/useAppsStore'
@@ -19,6 +11,16 @@ import { useGitStore } from './stores/useGitStore'
 import { useSettingsStore } from './stores/useSettingsStore'
 import { useTerminalStore } from './stores/useTerminalStore'
 import { useWorkspaceTabsStore, type WorkspaceTab } from './stores/useWorkspaceTabsStore'
+
+// Workspaces load on first use: keeps Monaco, xterm, Shiki and friends out of the startup bundle.
+const UsageDashboard = lazy(() => import('./components/analytics/UsageDashboard').then((m) => ({ default: m.UsageDashboard })))
+const AppsWorkspace = lazy(() => import('./components/apps/AppsWorkspace').then((m) => ({ default: m.AppsWorkspace })))
+const DatabaseWorkspace = lazy(() => import('./components/database/DatabaseWorkspace').then((m) => ({ default: m.DatabaseWorkspace })))
+const GitWorkspace = lazy(() => import('./components/git/GitWorkspace').then((m) => ({ default: m.GitWorkspace })))
+const GovernanceStudio = lazy(() => import('./components/governance/GovernanceStudio').then((m) => ({ default: m.GovernanceStudio })))
+const FileViewerPanel = lazy(() => import('./components/inspector/FileViewerPanel').then((m) => ({ default: m.FileViewerPanel })))
+const LiveWebPreviewPanel = lazy(() => import('./components/inspector/LiveWebPreviewPanel').then((m) => ({ default: m.LiveWebPreviewPanel })))
+const SettingsView = lazy(() => import('./components/settings/SettingsView').then((m) => ({ default: m.SettingsView })))
 
 // Công cụ gỡ lỗi / kiểm thử E2E: lộ store ra window để script kiểm thử và DevTools truy cập
 ;(window as unknown as { __aict?: unknown }).__aict = { useAiStore, useAppsStore, useGitStore, useSettingsStore, useWorkspaceTabsStore }
@@ -119,6 +121,8 @@ export function App(): React.JSX.Element {
   const init = useSettingsStore((s) => s.init)
   const loaded = useSettingsStore((s) => s.loaded)
   const activeTab = useSettingsStore((s) => s.activeTab)
+  const [databaseOpened, setDatabaseOpened] = useState(false)
+  if (activeTab === 'database' && !databaseOpened) setDatabaseOpened(true)
 
   const loadSessions = useAiStore((s) => s.loadSessions)
   const selectSession = useAiStore((s) => s.selectSession)
@@ -294,6 +298,7 @@ export function App(): React.JSX.Element {
   return (
     <AppErrorBoundary>
       <AppShell>
+        <Suspense fallback={<div className="flex-1" style={{ backgroundColor: 'var(--bg)' }} />}>
         {activeTab === 'ai' && (
           <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
             {activeWorkspaceTab && activeWorkspaceTab.kind !== 'session' && (
@@ -395,10 +400,11 @@ export function App(): React.JSX.Element {
         )}
         {activeTab === 'apps' && <AppsWorkspace />}
         {activeTab === 'git' && <GitWorkspace />}
-        <DatabaseWorkspace visible={activeTab === 'database'} />
+        {databaseOpened && <DatabaseWorkspace visible={activeTab === 'database'} />}
         {activeTab === 'governance' && <GovernanceStudio />}
         {activeTab === 'usage' && <UsageDashboard />}
         {activeTab === 'settings' && <SettingsView />}
+        </Suspense>
       </AppShell>
     </AppErrorBoundary>
   )
