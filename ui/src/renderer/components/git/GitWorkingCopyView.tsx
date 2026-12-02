@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { ResizeHandle } from '../common/ResizeHandle'
+import { DEFAULT_GIT_LAYOUT, useGitLayoutStore } from '../../stores/useGitLayoutStore'
 import {
   AlertTriangle,
   Check,
@@ -146,6 +148,9 @@ export function GitWorkingCopyView({
   onViewFileHistory,
   onAddToGitignore
 }: GitWorkingCopyViewProps): React.JSX.Element {
+  const layout = useGitLayoutStore((s) => s.layout)
+  const updateLayout = useGitLayoutStore((s) => s.updateLayout)
+  const listsContainerRef = useRef<HTMLDivElement>(null)
   const [filterText, setFilterText] = useState('')
   const [busy, setBusy] = useState(false)
   const [selectedLinesByHunk, setSelectedLinesByHunk] = useState<Record<number, number[]>>({})
@@ -462,8 +467,8 @@ export function GitWorkingCopyView({
       <div className="flex-1 flex min-h-0 overflow-hidden">
         {/* File Lists */}
         <div
-          className="w-80 shrink-0 border-r flex flex-col min-h-0"
-          style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+          className="shrink-0 flex flex-col min-h-0"
+          style={{ width: `${layout.workingListWidth}px`, backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
         >
           <div className="p-2 border-b flex items-center gap-1.5" style={{ borderColor: 'var(--border)' }}>
             <div
@@ -493,9 +498,9 @@ export function GitWorkingCopyView({
             </button>
           </div>
 
-          <div className="flex-1 flex flex-col min-h-0 divide-y" style={{ borderColor: 'var(--border)' }}>
+          <div ref={listsContainerRef} className="flex-1 flex flex-col min-h-0" style={{ borderColor: 'var(--border)' }}>
             {/* Staged Files */}
-            <div className="flex-1 flex flex-col min-h-0 p-2 space-y-1.5 overflow-hidden">
+            <div className="flex flex-col min-h-0 p-2 space-y-1.5 overflow-hidden" style={{ flex: `${layout.stagedRatio} 1 0%` }}>
               <div className="flex items-center justify-between text-[11px] font-semibold gap-1">
                 <span style={{ color: 'var(--ok)' }}>Staged ({stagedFiles.length})</span>
                 <div className="flex items-center gap-1">
@@ -540,8 +545,19 @@ export function GitWorkingCopyView({
               </div>
             </div>
 
+            <ResizeHandle
+              direction="vertical"
+              dataResizeHandle="git-staged-split"
+              onDragDelta={(dy) => {
+                const total = listsContainerRef.current?.clientHeight || 400
+                updateLayout({ stagedRatio: useGitLayoutStore.getState().layout.stagedRatio + dy / Math.max(150, total) })
+              }}
+              onReset={() => updateLayout({ stagedRatio: DEFAULT_GIT_LAYOUT.stagedRatio })}
+              title="Kéo để chia lại chiều cao Staged / Unstaged (Double-click đặt lại)"
+            />
+
             {/* Unstaged Files */}
-            <div className="flex-1 flex flex-col min-h-0 p-2 space-y-1.5 overflow-hidden">
+            <div className="flex flex-col min-h-0 p-2 space-y-1.5 overflow-hidden" style={{ flex: `${1 - layout.stagedRatio} 1 0%` }}>
               <div className="flex items-center justify-between text-[11px] font-semibold gap-1">
                 <span style={{ color: 'var(--warn)' }}>Unstaged ({unstagedFiles.length})</span>
                 <div className="flex items-center gap-1">
@@ -597,6 +613,14 @@ export function GitWorkingCopyView({
             </div>
           </div>
         </div>
+
+        <ResizeHandle
+          direction="horizontal"
+          dataResizeHandle="git-working-list"
+          onDragDelta={(dx) => updateLayout({ workingListWidth: useGitLayoutStore.getState().layout.workingListWidth + dx })}
+          onReset={() => updateLayout({ workingListWidth: DEFAULT_GIT_LAYOUT.workingListWidth })}
+          title="Kéo để chỉnh chiều rộng danh sách file thay đổi (Double-click đặt lại)"
+        />
 
         {/* Interactive Diff / Hunk & Line Staging Pane */}
         <div className="flex-1 flex flex-col min-w-0 min-h-0" style={{ backgroundColor: 'var(--bg)' }}>
@@ -871,6 +895,14 @@ export function GitWorkingCopyView({
         </div>
       </div>
 
+      <ResizeHandle
+        direction="vertical"
+        dataResizeHandle="git-composer-height"
+        onDragDelta={(dy) => updateLayout({ composerHeight: useGitLayoutStore.getState().layout.composerHeight - dy })}
+        onReset={() => updateLayout({ composerHeight: DEFAULT_GIT_LAYOUT.composerHeight })}
+        title="Kéo để chỉnh chiều cao khung Commit (Double-click đặt lại)"
+      />
+
       {/* Bottom SourceTree Commit Composer + AI Auto Commit */}
       <div
         className="border-t p-3 shrink-0 space-y-2 text-xs"
@@ -1045,7 +1077,6 @@ export function GitWorkingCopyView({
         <div className="flex items-start gap-2.5">
           <div className="flex-1 space-y-1">
             <textarea
-              rows={2}
               value={commitDraft}
               onChange={(e) => onChangeCommitDraft(e.target.value)}
               onKeyDown={(e) => {
@@ -1056,7 +1087,7 @@ export function GitWorkingCopyView({
               }}
               placeholder="Nhập Commit message (tiêu đề ngắn ở dòng đầu · Ctrl+Enter để Commit)..."
               className="w-full p-2 rounded-xl border outline-none resize-none text-xs"
-              style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--border)', color: 'var(--text)' }}
+              style={{ height: `${Math.max(44, layout.composerHeight - 70)}px`, backgroundColor: 'var(--bg)', borderColor: 'var(--border)', color: 'var(--text)' }}
             />
           </div>
 

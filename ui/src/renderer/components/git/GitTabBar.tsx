@@ -9,6 +9,7 @@ import {
   FolderOpen,
   FolderPlus,
   GitBranch,
+  LayoutGrid,
   Pin,
   Plus,
   RefreshCw,
@@ -41,6 +42,8 @@ interface GitTabBarProps {
   onOpenInTerminal: (dir: string) => void
   onOpenInVsCode: (dir: string) => void
   onOpenInExplorer: (dir: string) => void
+  overviewActive: boolean
+  onToggleOverview: () => void
 }
 
 export function GitTabBar({
@@ -61,7 +64,9 @@ export function GitTabBar({
   onOpenCloneModal,
   onOpenInTerminal,
   onOpenInVsCode,
-  onOpenInExplorer
+  onOpenInExplorer,
+  overviewActive,
+  onToggleOverview
 }: GitTabBarProps): React.JSX.Element {
   const workspaces = useSettingsStore((s) => s.workspaces)
   const addWorkspace = useSettingsStore((s) => s.addWorkspace)
@@ -132,6 +137,22 @@ export function GitTabBar({
       className="h-9 shrink-0 px-2 border-b flex items-center gap-1.5 select-none"
       style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--border)' }}
     >
+      <button
+        type="button"
+        data-git-overview-toggle="true"
+        onClick={onToggleOverview}
+        className="shrink-0 flex items-center gap-1 px-2 h-7 rounded-lg text-xs font-medium cursor-pointer transition-colors"
+        style={{
+          backgroundColor: overviewActive ? 'var(--accent-soft)' : 'transparent',
+          color: overviewActive ? 'var(--accent)' : 'var(--muted)'
+        }}
+        title="Tổng quan mọi repository"
+        aria-pressed={overviewActive}
+      >
+        <LayoutGrid className="w-3.5 h-3.5" />
+        <span>Tổng quan</span>
+      </button>
+
       {/* Tabs Strip */}
       <div
         ref={stripRef}

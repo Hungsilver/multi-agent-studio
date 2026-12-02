@@ -56,6 +56,9 @@ import {
 import { GitHistoryView } from './GitHistoryView'
 import { GitSidebar } from './GitSidebar'
 import { GitTabBar } from './GitTabBar'
+import { GitMultiRepoOverview } from './GitMultiRepoOverview'
+import { ResizeHandle } from '../common/ResizeHandle'
+import { DEFAULT_GIT_LAYOUT, useGitLayoutStore } from '../../stores/useGitLayoutStore'
 import { GitWorkingCopyView } from './GitWorkingCopyView'
 import { MergeConflictModal } from './MergeConflictModal'
 
@@ -122,7 +125,9 @@ export function GitWorkspace({
   const pushRecentCommitMessage = useGitStore((s) => s.pushRecentCommitMessage)
   const updateGitAiConfig = useGitStore((s) => s.updateGitAiConfig)
 
-  const [sidebarWidth, setSidebarWidth] = useState(256)
+  const [overviewOpen, setOverviewOpen] = useState(false)
+  const sidebarWidth = useGitLayoutStore((s) => s.layout.sidebarWidth)
+  const updateLayout = useGitLayoutStore((s) => s.updateLayout)
   const [aiSettingsOpen, setAiSettingsOpen] = useState(false)
   const aiSettingsRef = useRef<HTMLDivElement | null>(null)
 
@@ -515,17 +520,23 @@ export function GitWorkspace({
       {/* Multi-Tab Repository Bar */}
       <GitTabBar
         tabs={gitTabs}
-        activeTabId={activeTab?.id ?? null}
+        activeTabId={overviewOpen ? null : activeTab?.id ?? null}
+        overviewActive={overviewOpen}
+        onToggleOverview={() => setOverviewOpen((v) => !v)}
         closedTabsCount={closedGitTabs.length}
         tabStates={tabStates}
         activeWorktrees={worktrees}
-        onSelectTab={setActiveGitTab}
+        onSelectTab={(id) => {
+          setOverviewOpen(false)
+          setActiveGitTab(id)
+        }}
         onCloseTab={closeGitTab}
         onReopenClosedTab={() => {
           const restored = reopenClosedGitTab()
           if (restored) void refreshTabRepo(restored.id)
         }}
         onOpenRepo={(dir, allowDuplicate) => {
+          setOverviewOpen(false)
           const tab = openGitTab(dir, { focus: true, allowDuplicate })
           void refreshTabRepo(tab.id)
         }}
@@ -543,7 +554,15 @@ export function GitWorkspace({
         onOpenInExplorer={(dir) => void openInExplorerWithToast(dir)}
       />
 
-      {!activeTab ? (
+      {overviewOpen ? (
+        <GitMultiRepoOverview
+          onOpenRepo={(dir) => {
+            setOverviewOpen(false)
+            const tab = openGitTab(dir, { focus: true })
+            void refreshTabRepo(tab.id)
+          }}
+        />
+      ) : !activeTab ? (
         <div className="flex-1 flex flex-col items-center justify-center p-8 text-center gap-3 text-xs">
           <FolderGit2 className="w-10 h-10 opacity-40" style={{ color: 'var(--accent)' }} />
           <div className="text-sm font-semibold">Chưa có Tab Git nào đang mở</div>
@@ -964,27 +983,12 @@ export function GitWorkspace({
               />
             </div>
 
-            <div
-              role="separator"
-              aria-orientation="vertical"
-              onMouseDown={(e) => {
-                e.preventDefault()
-                const startX = e.clientX
-                const startW = sidebarWidth
-                const onMove = (mv: MouseEvent): void => {
-                  setSidebarWidth(Math.max(200, Math.min(440, startW + (mv.clientX - startX))))
-                }
-                const onUp = (): void => {
-                  window.removeEventListener('mousemove', onMove)
-                  window.removeEventListener('mouseup', onUp)
-                }
-                window.addEventListener('mousemove', onMove)
-                window.addEventListener('mouseup', onUp)
-              }}
-              onDoubleClick={() => setSidebarWidth(256)}
-              className="w-1 shrink-0 cursor-col-resize hover:bg-indigo-500/50 transition-colors"
-              style={{ backgroundColor: 'var(--border)' }}
-              title="Kéo để chỉnh độ rộng Sidebar (Double-click đặt lại 256px)"
+            <ResizeHandle
+              direction="horizontal"
+              dataResizeHandle="git-sidebar"
+              onDragDelta={(dx) => updateLayout({ sidebarWidth: useGitLayoutStore.getState().layout.sidebarWidth + dx })}
+              onReset={() => updateLayout({ sidebarWidth: DEFAULT_GIT_LAYOUT.sidebarWidth })}
+              title="Kéo để chỉnh chiều rộng Sidebar (Double-click đặt lại)"
             />
 
             {subView === 'status' ? (
