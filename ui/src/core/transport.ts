@@ -85,6 +85,7 @@ export function createWsTransport(url: string): Transport {
   let nextId = 1
   let socket: WebSocket | null = null
   let opening: Promise<WebSocket> | null = null
+  let retryMs = 500
 
   const open = (): Promise<WebSocket> => {
     if (socket && socket.readyState === WebSocket.OPEN) return Promise.resolve(socket)
@@ -94,6 +95,7 @@ export function createWsTransport(url: string): Transport {
       ws.onopen = () => {
         socket = ws
         opening = null
+        retryMs = 500
         resolve(ws)
       }
       ws.onerror = () => {
@@ -104,8 +106,9 @@ export function createWsTransport(url: string): Transport {
         socket = null
         for (const p of pending.values()) p.reject(Object.assign(new Error('Dev bridge đã ngắt kết nối'), { code: 'BRIDGE' }))
         pending.clear()
-        // Reconnect in the background so pushes resume after a core restart.
-        setTimeout(() => void open().catch(() => undefined), 1000)
+        // Reconnect in the background (with backoff) so pushes resume after a core restart.
+        setTimeout(() => void open().catch(() => undefined), retryMs)
+        retryMs = Math.min(retryMs * 2, 10_000)
       }
       ws.onmessage = (ev) => {
         const msg = JSON.parse(String(ev.data)) as

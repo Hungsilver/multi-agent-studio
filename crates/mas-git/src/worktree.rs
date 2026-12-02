@@ -107,7 +107,7 @@ pub async fn list(dir: &str) -> Vec<WorktreeInfo> {
 pub fn parse_worktree_list(out: &str) -> Vec<WorktreeInfo> {
     let mut items: Vec<WorktreeInfo> = Vec::new();
     let (mut path, mut head, mut branch, mut locked) = (None::<String>, String::new(), None::<String>, false);
-    let mut flush = |items: &mut Vec<WorktreeInfo>, path: &mut Option<String>, head: &mut String, branch: &mut Option<String>, locked: &mut bool| {
+    let flush = |items: &mut Vec<WorktreeInfo>, path: &mut Option<String>, head: &mut String, branch: &mut Option<String>, locked: &mut bool| {
         if let Some(p) = path.take() {
             items.push(WorktreeInfo {
                 path: p.replace('/', "\\"),

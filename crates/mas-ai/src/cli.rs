@@ -302,7 +302,8 @@ async fn inspect_one(p: ProviderId, override_path: Option<String>) -> CliStatus 
     };
     let version = capture(&r, &["--version"], 6).await.and_then(|s| s.trim().lines().next().map(String::from)).filter(|s| !s.is_empty());
     let mut models = presets.clone();
-    let (mut default_model, mut source, mut notes) = (None, None, None);
+    let (default_model, source, mut notes): (Option<String>, Option<String>, Option<String>);
+    notes = None;
     match p {
         ProviderId::Claude => {
             let (m, s) = claude_default_model(&home().join(".claude"));

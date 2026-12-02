@@ -111,13 +111,17 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   loaded: false,
 
   init: async () => {
-    const [settings, workspaces, cliStatuses] = await Promise.all([
+    const [settings, workspaces] = await Promise.all([
       window.workspaceApi.getSettings(),
-      window.workspaceApi.listWorkspaces(),
-      window.workspaceApi.getCliStatuses(false)
+      window.workspaceApi.listWorkspaces()
     ])
     applyThemeCss(settings)
-    set({ settings, workspaces, cliStatuses, loaded: true })
+    set({ settings, workspaces, loaded: true })
+    // Probing CLIs runs `--version` / `agy models` and can take seconds: never block first paint on it.
+    void window.workspaceApi
+      .getCliStatuses(false)
+      .then((cliStatuses) => set({ cliStatuses }))
+      .catch((err) => console.warn('getCliStatuses failed', err))
     void get().refreshProviderQuotas(false)
   },
 

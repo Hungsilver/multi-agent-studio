@@ -9,33 +9,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use mas_app::{build_studio, init_tracing, Options};
-use mas_core::{AppError, Args, Paths, Router};
-
-fn shell_stubs(r: &mut Router) {
-    for name in ["windowMinimize", "windowMaximize", "windowClose"] {
-        r.add(name, |_a: Args| async { Ok(()) });
-    }
-    r.add("desktopNote", |_a: Args| async { Ok(false) });
-    // Lets automated tests "pick" a folder: MAS_PICK_FOLDER=<path>.
-    r.add("pickFolder", |_a: Args| async { Ok(std::env::var("MAS_PICK_FOLDER").ok()) });
-    r.add("getAppVersion", |_a: Args| async {
-        Ok(serde_json::json!({
-            "version": env!("CARGO_PKG_VERSION"),
-            "installMode": "source",
-            "repoUrl": "https://github.com/Hungsilver/multi-agent-studio",
-            "releasesUrl": "https://github.com/Hungsilver/multi-agent-studio/releases"
-        }))
-    });
-    r.add("openExternalUrl", |a: Args| async move {
-        let url: String = a.get(0)?;
-        tracing::info!(url, "openExternalUrl (devserver: not opened)");
-        if !(url.starts_with("http://") || url.starts_with("https://")) {
-            return Err(AppError::invalid("Chỉ mở được liên kết http(s)"));
-        }
-        Ok(())
-    });
-}
+use mas_app::{build_studio, devserver_shell_routes, init_tracing, Options};
+use mas_core::Paths;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -43,7 +18,8 @@ async fn main() -> anyhow::Result<()> {
     let _guard = init_tracing(&paths);
     let port: u16 = std::env::var("MAS_BRIDGE_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(17420);
     let token = std::env::var("MAS_BRIDGE_TOKEN").ok();
-    let studio = Arc::new(build_studio(Options { paths, ..Default::default() }, shell_stubs).await?);
+    let studio = Arc::new(build_studio(Options { paths, ..Default::default() }, devserver_shell_routes).await?);
+    studio.ctx.provide::<dyn mas_core::contracts::Dialogs>(Arc::new(mas_app::EnvDialogs));
     let info = mas_app::bridge::start(studio.clone(), port, token).await?;
     println!("MAS_BRIDGE_URL={}", info.url());
     println!("UI: http://localhost:1420/?bridge={}", urlencode(&info.url()));

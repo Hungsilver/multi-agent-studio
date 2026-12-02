@@ -32,6 +32,71 @@ impl PushSink for TauriSink {
     }
 }
 
+/// OS notifications for finished AI turns and app alerts while the window is not focused.
+struct Notifier {
+    app: AppHandle,
+    ctx: Arc<mas_core::Ctx>,
+}
+
+impl PushSink for Notifier {
+    fn push(&self, channel: &str, items: &[Value]) {
+        if channel != "ai:turnFinished" && channel != "apps:alert" {
+            return;
+        }
+        let focused = self.app.get_webview_window("main").and_then(|w| w.is_focused().ok()).unwrap_or(false);
+        if focused {
+            return;
+        }
+        let (app, ctx, channel, items) = (self.app.clone(), self.ctx.clone(), channel.to_string(), items.to_vec());
+        tauri::async_runtime::spawn(async move {
+            let enabled = match ctx.get::<dyn mas_core::contracts::SettingsReader>() {
+                Some(s) => s.settings().await.ok().and_then(|v| v.get("notifications").and_then(Value::as_bool)).unwrap_or(true),
+                None => true,
+            };
+            if !enabled {
+                return;
+            }
+            use tauri_plugin_notification::NotificationExt;
+            for it in items {
+                let (title, body) = if channel == "ai:turnFinished" {
+                    let name = match it["provider"].as_str() {
+                        Some("claude") => "Claude Code",
+                        Some("codex") => "OpenAI Codex",
+                        _ => "Antigravity CLI",
+                    };
+                    let st = if it["status"] == "error" { "Gặp lỗi" } else { "Hoàn thành" };
+                    (format!("{name} — {st}"), it["sessionTitle"].as_str().unwrap_or("").to_string())
+                } else {
+                    (it["title"].as_str().unwrap_or("").to_string(), it["message"].as_str().unwrap_or("").to_string())
+                };
+                let _ = app.notification().builder().title(title).body(body).show();
+            }
+        });
+    }
+}
+
+struct TauriDialogs(AppHandle);
+
+#[mas_core::async_trait]
+impl mas_core::contracts::Dialogs for TauriDialogs {
+    async fn save_file(&self, title: &str, default_name: &str, ext: &str) -> Option<std::path::PathBuf> {
+        let (a, t, d, e) = (self.0.clone(), title.to_string(), default_name.to_string(), ext.to_string());
+        tokio::task::spawn_blocking(move || a.dialog().file().set_title(t).set_file_name(d).add_filter(e.to_uppercase(), &[e.as_str()]).blocking_save_file())
+            .await
+            .ok()
+            .flatten()
+            .and_then(|p| p.into_path().ok())
+    }
+    async fn open_file(&self, title: &str, ext: &str) -> Option<std::path::PathBuf> {
+        let (a, t, e) = (self.0.clone(), title.to_string(), ext.to_string());
+        tokio::task::spawn_blocking(move || a.dialog().file().set_title(t).add_filter(e.to_uppercase(), &[e.as_str()]).blocking_pick_file())
+            .await
+            .ok()
+            .flatten()
+            .and_then(|p| p.into_path().ok())
+    }
+}
+
 struct AppState {
     studio: Arc<Studio>,
 }
@@ -177,6 +242,7 @@ pub fn run() {
         .plugin(tauri_plugin_window_state::Builder::default().with_denylist(&[NOTE_LABEL]).build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![rpc])
         .setup(move |app| {
             let handle = app.handle().clone();
@@ -187,6 +253,8 @@ pub fn run() {
             .map_err(|e| anyhow::anyhow!("{}", e.message))?;
             let studio = Arc::new(studio);
             studio.ctx.events.add_sink(Arc::new(TauriSink(handle.clone())));
+            studio.ctx.events.add_sink(Arc::new(Notifier { app: handle.clone(), ctx: studio.ctx.clone() }));
+            studio.ctx.provide::<dyn mas_core::contracts::Dialogs>(Arc::new(TauriDialogs(handle.clone())));
 
             #[cfg(all(debug_assertions, feature = "dev-bridge"))]
             {

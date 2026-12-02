@@ -163,21 +163,30 @@ async fn probe(host: &str, https: bool, port: u16, timeout: Duration) -> Health 
     }
 }
 
-/// Probe 127.0.0.1, then ::1 (Vite often binds IPv6 loopback only on Windows).
+/// Probe 127.0.0.1 and ::1 at the same time and take the first answer (Vite
+/// often binds IPv6 loopback only, and a refused IPv4 connect on Windows
+/// takes ~1 s of SYN retries).
 pub async fn health(url: &str, port: u16) -> Health {
     if port == 0 {
         return Health::default();
     }
     let https = url.to_lowercase().starts_with("https:");
-    let v4 = probe("127.0.0.1", https, port, Duration::from_millis(1200)).await;
-    if v4.code > 0 {
-        return v4;
-    }
-    let v6 = probe("[::1]", https, port, Duration::from_millis(2500u64.saturating_sub(v4.ms).max(500))).await;
-    if v6.code > 0 {
-        v6
-    } else {
-        v4
+    let t = Duration::from_millis(2500);
+    let v4 = Box::pin(probe("127.0.0.1", https, port, t));
+    let v6 = Box::pin(probe("[::1]", https, port, t));
+    match futures::future::select(v4, v6).await {
+        futures::future::Either::Left((h, other)) | futures::future::Either::Right((h, other)) => {
+            if h.code > 0 {
+                h
+            } else {
+                let o = other.await;
+                if o.code > 0 {
+                    o
+                } else {
+                    h
+                }
+            }
+        }
     }
 }
 

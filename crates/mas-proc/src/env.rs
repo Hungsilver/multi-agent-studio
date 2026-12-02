@@ -87,7 +87,7 @@ pub fn fnm_node_dirs() -> Vec<PathBuf> {
     roots.extend([app_data.join("fnm"), local.join("fnm"), home.join(".fnm")]);
 
     let mut out: Vec<PathBuf> = Vec::new();
-    let mut push = |p: PathBuf, out: &mut Vec<PathBuf>| {
+    let push = |p: PathBuf, out: &mut Vec<PathBuf>| {
         if p.exists() && !out.contains(&p) {
             out.push(p);
         }

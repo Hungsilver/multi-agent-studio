@@ -1,0 +1,17 @@
+[package]
+name = "mas-db"
+version.workspace = true
+edition.workspace = true
+description = "Database client module (PostgreSQL), credentials in the OS keyring."
+
+[dependencies]
+mas-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+parking_lot.workspace = true
+uuid.workspace = true
+tokio-postgres.workspace = true
+native-tls = "0.2"
+postgres-native-tls = "0.5"
