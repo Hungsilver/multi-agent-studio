@@ -487,7 +487,7 @@ pub async fn clone(url: &str, parent: &str, folder: Option<String>) -> Result<Cl
         fail!("NOT_FOUND", "Thư mục đích không tồn tại.");
     }
     let raw = folder.map(|f| f.trim().to_string()).filter(|f| !f.is_empty()).unwrap_or_else(|| {
-        u.split(['/', ':']).filter(|s| !s.is_empty()).last().unwrap_or("cloned-repo").trim_end_matches(".git").to_string()
+        u.split(['/', ':']).rfind(|s| !s.is_empty()).unwrap_or("cloned-repo").trim_end_matches(".git").to_string()
     });
     let mut safe = String::new();
     let mut last_dash = false;

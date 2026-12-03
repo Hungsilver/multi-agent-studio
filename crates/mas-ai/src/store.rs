@@ -656,7 +656,7 @@ impl Store {
                     e.1 += tok;
                     e.2 += cost;
                     if let Some(o) = oldest {
-                        if e.3.as_ref().map_or(true, |cur| &o < cur) {
+                        if e.3.as_ref().is_none_or(|cur| &o < cur) {
                             e.3 = Some(o);
                         }
                     }

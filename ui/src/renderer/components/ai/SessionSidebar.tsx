@@ -56,7 +56,6 @@ export function SessionSidebar(): React.JSX.Element {
   const forkSession = useAiStore((s) => s.forkSession)
   const updateSessionMeta = useAiStore((s) => s.updateSessionMeta)
 
-  const wsTabs = useWorkspaceTabsStore((s) => s.tabs)
   const openSessionTab = useWorkspaceTabsStore((s) => s.openSessionTab)
   const sidebarWidth = useWorkspaceTabsStore((s) => s.sidebarWidth)
 

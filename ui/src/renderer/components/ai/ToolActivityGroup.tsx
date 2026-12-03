@@ -22,6 +22,15 @@ function extractClickableFile(cat: ToolCategory, summary: string): string | null
   return null
 }
 
+/** Tool summaries carry absolute paths; inside the workspace show them relative so the file name is visible. */
+export function relativeToWorkspace(summary: string, workspacePath?: string): string {
+  if (!workspacePath) return summary
+  const norm = (p: string): string => p.replace(/\//g, '\\').toLowerCase()
+  const root = norm(workspacePath).replace(/\\+$/, '') + '\\'
+  const i = norm(summary).indexOf(root)
+  return i < 0 ? summary : summary.slice(0, i) + summary.slice(i + root.length).replace(/\\/g, '/')
+}
+
 function CategoryIcon({ cat }: { cat: ToolCategory }): React.JSX.Element {
   switch (cat) {
     case 'edit':
@@ -55,10 +64,12 @@ export function ToolActivityGroup({
     {} as Record<string, number>
   )
 
+  // Reads/edits are counted per distinct file: three edits to one file is "sửa 1 file".
+  const files = (cat: ToolCategory): number => new Set(items.filter((it) => it.category === cat).map((it) => it.summary.toLowerCase())).size
   const parts: string[] = []
-  if (counts.read) parts.push(`đọc ${counts.read} file`)
+  if (counts.read) parts.push(`đọc ${files('read')} file`)
   if (counts.search) parts.push(`tìm ${counts.search} lần`)
-  if (counts.edit) parts.push(`sửa ${counts.edit} file`)
+  if (counts.edit) parts.push(`sửa ${files('edit')} file`)
   if (counts.bash) parts.push(`chạy ${counts.bash} lệnh`)
   if (counts.agent) parts.push(`${counts.agent} subagent`)
   if (counts.mcp) parts.push(`${counts.mcp} MCP`)
@@ -66,7 +77,7 @@ export function ToolActivityGroup({
 
   const summaryTitle =
     items.length === 1 && items[0].summary
-      ? `${items[0].name}: ${items[0].summary}`
+      ? `${items[0].name}: ${relativeToWorkspace(items[0].summary, workspacePath)}`
       : parts.join(', ') || `${items.length} thao tác`
 
   return (
@@ -106,12 +117,12 @@ export function ToolActivityGroup({
                       style={{ color: 'var(--accent)' }}
                       title={`Mở ${clickableFile} trong Side Panel`}
                     >
-                      {it.summary}
+                      {relativeToWorkspace(it.summary, workspacePath)}
                     </button>
                   ) : (
                     it.summary && (
-                      <span className="font-mono text-[11px] truncate" style={{ color: 'var(--muted)' }}>
-                        {it.summary}
+                      <span className="font-mono text-[11px] truncate" style={{ color: 'var(--muted)' }} title={it.summary}>
+                        {relativeToWorkspace(it.summary, workspacePath)}
                       </span>
                     )
                   )}

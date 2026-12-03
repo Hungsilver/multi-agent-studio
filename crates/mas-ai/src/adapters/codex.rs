@@ -163,6 +163,7 @@ impl Adapter for Codex {
                     is_error: false,
                     error_hint: None,
                     permission_denials: None,
+                    context_tokens: None,
                 });
             }
             "turn.failed" => {
@@ -177,6 +178,7 @@ impl Adapter for Codex {
                     is_error: true,
                     error_hint: Some(msg),
                     permission_denials: None,
+                    context_tokens: None,
                 });
             }
             "error" => ev.push(AgentEvent::error(error_text(&js_string(j.get("message"), "Codex error")))),
