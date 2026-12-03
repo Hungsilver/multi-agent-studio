@@ -18,6 +18,10 @@ UI chạy trong browser pane, nối qua dev bridge vào lõi Rust thật (không
 | Thống kê | Hạn mức live Claude, Codex, AGY và usage | Đạt |
 | Cài đặt | Phiên bản, theme, chẩn đoán CLI (Claude 2.1.292, AGY 1.5.19, chưa có Codex) | Đạt |
 | Theme | Đổi sang sáng rồi về tối, được lưu lại | Đạt |
+| Git Studio | 6 thanh kéo panel (sidebar, danh sách file, Staged/Unstaged, khung commit, chi tiết History, file của commit): kéo, double-click đặt lại, giữ sau khi tải lại | Đạt |
+| Git Studio | Màn Tổng quan nhiều repo: thẻ repo, bộ lọc, tìm kiếm, Làm mới tất cả, Mở Tab | Đạt (chưa bấm Fetch/Pull/Push/Auto Commit trên repo thật) |
+| Git Studio | Đồ thị 1000 commit (repo thử 3000 commit): DOM chỉ giữ ~40–64 dòng, cuộn giữa và cuối đúng commit, đồ thị liền | Đạt |
+| Toàn app | Đi qua 7 màn chính | Đạt, console không có error hay warning |
 | Bảo mật | 9 chốt (path escape, credential, rule/skill, git ref, URL, terminal command) | Đạt, đều bị chặn |
 
 ## Lỗi tìm được và đã sửa

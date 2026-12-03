@@ -38,6 +38,8 @@ type RenderBlock =
   | { kind: 'error'; message: string; hint?: string }
   | { kind: 'complete'; durationMs: number; inputTokens?: number; outputTokens?: number; costUsd?: number; isError: boolean; hint?: string }
 
+const TURN_PAGE = 40
+
 const turnBlocksCache = new WeakMap<AiTurn, RenderBlock[]>()
 
 function buildTurnBlocks(turn: AiTurn): RenderBlock[] {
@@ -241,6 +243,11 @@ export function ChatTimeline({ sessionId, compact = false, onFocusPane }: ChatTi
     [turns]
   )
 
+  // Phiên dài: chỉ dựng các lượt gần nhất, người dùng bấm để xem thêm lượt cũ
+  const [shownTurns, setShownTurns] = useState(TURN_PAGE)
+  useEffect(() => setShownTurns(TURN_PAGE), [session?.id])
+  const hiddenTurns = Math.max(0, renderedTurns.length - shownTurns)
+
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const stickToBottomRef = useRef(true)
   const handleScroll = (): void => {
@@ -337,13 +344,31 @@ export function ChatTimeline({ sessionId, compact = false, onFocusPane }: ChatTi
           </div>
         )}
 
-        {renderedTurns.map(({ turn, blocks }) => {
+        {hiddenTurns > 0 && (
+          <div className="flex justify-center">
+            <button
+              type="button"
+              onClick={() => setShownTurns((n) => n + TURN_PAGE)}
+              className="px-3 py-1.5 rounded-lg border text-xs btn-ghost cursor-pointer"
+              style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}
+            >
+              Hiện thêm lượt cũ ({hiddenTurns})
+            </button>
+          </div>
+        )}
+
+        {renderedTurns.slice(hiddenTurns).map(({ turn, blocks }, idx, shown) => {
           const provMeta = PROVIDERS[turn.provider]
           const hasText = Boolean(getTurnPlainText(turn))
           const isTurnComplete = blocks.some((b) => b.kind === 'complete')
           const isTurnRunning = turn.status === 'running' && session.status === 'running' && !isTurnComplete
           return (
-            <div key={turn.id} className="space-y-3 group/turn">
+            <div
+              key={turn.id}
+              className="space-y-3 group/turn"
+              // Lượt ngoài màn hình được bỏ qua khi layout/paint; lượt cuối (đang stream) luôn dựng đầy đủ
+              style={idx < shown.length - 1 ? { contentVisibility: 'auto', containIntrinsicSize: 'auto 320px' } : undefined}
+            >
               {/* User Bubble */}
               <div className="flex justify-end">
                 <div

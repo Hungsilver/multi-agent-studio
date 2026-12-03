@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useVirtualizer } from '@tanstack/react-virtual'
 import { ResizeHandle } from '../common/ResizeHandle'
 import { DEFAULT_GIT_LAYOUT, useGitLayoutStore } from '../../stores/useGitLayoutStore'
 import {
@@ -132,6 +133,17 @@ export function GitHistoryView({
   const [inspectorDiffMode, setInspectorDiffMode] = useState<'sideBySide' | 'hunks'>('sideBySide')
   const [selectedCommitFile, setSelectedCommitFile] = useState<string>('')
   const detailHeight = useGitLayoutStore((s) => s.layout.historyDetailHeight)
+  const listRef = useRef<HTMLDivElement>(null)
+  // Chỉ dựng các dòng đang thấy: đồ thị có thể lên hàng nghìn commit sau vài lần "Tải thêm"
+  const rowVirtualizer = useVirtualizer({
+    count: commits.length,
+    getScrollElement: () => listRef.current,
+    estimateSize: () => 31,
+    overscan: 24
+  })
+  const virtualRows = rowVirtualizer.getVirtualItems()
+  const padTop = virtualRows[0]?.start ?? 0
+  const padBottom = virtualRows.length ? rowVirtualizer.getTotalSize() - virtualRows[virtualRows.length - 1].end : 0
   const filesWidth = useGitLayoutStore((s) => s.layout.historyFilesWidth)
   const updateLayout = useGitLayoutStore((s) => s.updateLayout)
 
@@ -403,7 +415,7 @@ export function GitHistoryView({
       </div>
 
       {/* Commit Graph Table */}
-      <div className="flex-1 overflow-y-auto min-h-0">
+      <div ref={listRef} className="flex-1 overflow-y-auto min-h-0">
         <table className="w-full text-xs border-collapse">
           <thead className="sticky top-0 z-10" style={{ backgroundColor: 'var(--header)' }}>
             <tr className="text-left border-b" style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}>
@@ -443,7 +455,9 @@ export function GitHistoryView({
               </tr>
             )}
 
-            {commits.map((c) => {
+            {padTop > 0 && <tr aria-hidden="true" style={{ height: padTop }} />}
+            {virtualRows.map((vr) => {
+              const c = commits[vr.index]
               const rowH = 30
               const laneW = 14
               const svgW = Math.max(26, c.lanes * laneW + 10)
@@ -455,6 +469,8 @@ export function GitHistoryView({
               return (
                 <tr
                   key={c.hash}
+                  ref={rowVirtualizer.measureElement}
+                  data-index={vr.index}
                   data-git-commit-row={c.shortHash}
                   onClick={(e) => {
                     if ((e.ctrlKey || e.metaKey) && selectedCommit && selectedCommit.hash !== c.hash) {
@@ -569,6 +585,7 @@ export function GitHistoryView({
                 </tr>
               )
             })}
+            {padBottom > 0 && <tr aria-hidden="true" style={{ height: padBottom }} />}
             {commits.length === 0 && (
               <tr>
                 <td colSpan={5} className="py-8 text-center" style={{ color: 'var(--muted)' }}>

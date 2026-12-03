@@ -1,6 +1,6 @@
 # Multi-Agent Studio
 
-Ứng dụng desktop Windows toàn diện cho **Multi-Agent AI Coding**, **Git Studio**, **Quản lý Ứng dụng Dev (.NET / Vite / IIS)** và **Skills & Rules**, tích hợp sẵn **Claude Code** (`claude`), **OpenAI Codex** (`codex`) và **Antigravity CLI** (`agy`).
+Ứng dụng desktop Windows (lõi **Rust**, giao diện **Tauri 2 + React**) toàn diện cho **Multi-Agent AI Coding**, **Git Studio**, **Quản lý Ứng dụng Dev (.NET / Vite / IIS)** và **Skills & Rules**, tích hợp sẵn **Claude Code** (`claude`), **OpenAI Codex** (`codex`) và **Antigravity CLI** (`agy`).
 
 ## Tính năng chính
 
@@ -12,109 +12,59 @@
 - **Ứng dụng Dev (Apps Studio)**: Tự động quét & khởi chạy project `.NET 8`, `Vite`, Console Tool và quản lý site IIS; Start theo thứ tự (`tool → backend → bff → frontend`), xem CPU/RAM/HTTP health, Live Log theo thời gian thực, Auto-Restart khi sập, chia sẻ mạng LAN / Tailscale và DevTunnel.
 - **Quản lý Skills (`SKILL.md`), `AGENTS.md` & MCP**: Trình chỉnh sửa tích hợp cho `SKILL.md`, `AGENTS.md` / `CLAUDE.md` / `GEMINI.md`, đồng bộ 1-click và kiểm tra MCP Servers.
 - **Smart Composer & Embedded ConPTY Terminal**: Hỗ trợ `@file`, `@git-diff`, `/slash` templates/skills, dán ảnh `Ctrl+V`, theo dõi context/compact, vòng đo hạn mức CLI và terminal `xterm.js` tương tác trực tiếp.
+- **Database (PostgreSQL)**: duyệt schema, xem dữ liệu bảng, chạy SQL; mật khẩu lưu trong Windows Credential Manager.
+
+> Đây là **v2**: lõi viết lại bằng Rust (`crates/`), giao diện ở `ui/`. Code Electron v1 trong `src/` chỉ còn để tham chiếu và sẽ bị xóa.
+> Kiến trúc: [docs/v2/ARCHITECTURE.md](docs/v2/ARCHITECTURE.md) · Hiệu năng: [docs/v2/perf.md](docs/v2/perf.md) · Kiểm thử thủ công: [docs/v2/qa-log.md](docs/v2/qa-log.md)
 
 ---
 
-## Yêu cầu trên máy Windows khác
+## Yêu cầu
 
-1. **Windows 10 / 11 (x64)** và **Git for Windows** (dùng cho Turn Checkpoints, Git Studio, Worktree).
-2. **Ít nhất 1 AI CLI** đã cài đặt & đăng nhập sẵn trên máy:
-   - **Claude Code**: `npm install -g @anthropic-ai/claude-code` (sau đó chạy `claude` để đăng nhập)
-   - **OpenAI Codex**: `npm install -g @openai/codex` (sau đó chạy `codex login`)
-   - **Antigravity CLI (`agy`)**: chạy trong PowerShell `irm https://antigravity.google/cli/install.ps1 | iex` (script cài `agy.exe` vào `%LOCALAPPDATA%\agy\bin`; kiểm tra bằng `agy --version`, lần đầu chạy `agy` để đăng nhập)
-   > Lưu ý: Có thể mở tab **Cài đặt → Chẩn đoán AI CLI** trong app để kiểm tra trạng thái đường dẫn hoặc bấm cài/cập nhật từng CLI.
+1. **Windows 10 / 11 (x64)**, **WebView2** (có sẵn trên Windows 11) và **Git for Windows**.
+2. **Ít nhất 1 AI CLI** đã cài và đăng nhập:
+   - **Claude Code**: `npm install -g @anthropic-ai/claude-code`, rồi chạy `claude` để đăng nhập
+   - **OpenAI Codex**: `npm install -g @openai/codex`, rồi `codex login`
+   - **Antigravity CLI (`agy`)**: `irm https://antigravity.google/cli/install.ps1 | iex`, rồi chạy `agy` để đăng nhập
+   > Trong app, mở **Cài đặt → Chẩn đoán AI CLI** để kiểm tra đường dẫn hoặc cài/cập nhật từng CLI.
+3. Để build từ mã nguồn: **Rust** (toolchain MSVC, cố định trong `rust-toolchain.toml`), **Visual Studio** với workload *Desktop development with C++*, **Node.js >= 20**.
 
 ---
 
-## Cài đặt trên máy khác
-
-### Cách 1 (Khuyên dùng cho người dùng cuối): Cài bằng file `.exe` từ GitHub Releases
-
-Không cần cài Node.js hay build code trên máy đích:
-
-1. Đăng nhập tài khoản GitHub có quyền truy cập repository (`Hungsilver/multi-agent-studio`) trên trình duyệt.
-2. Mở trang Releases: `https://github.com/Hungsilver/multi-agent-studio/releases`
-3. Tải file cài đặt **`Multi-Agent-Studio-Setup-<version>.exe`** ở bản phát hành mới nhất.
-4. Chạy file `.exe` → Chọn thư mục cài đặt (mặc định Per-User trong AppData, không cần quyền Admin) → Mở **Multi-Agent Studio** từ Desktop / Start Menu.
-
-### Cách 2 (Dành cho Dev / Chạy & sửa trực tiếp từ mã nguồn)
-
-Yêu cầu thêm: **Node.js >= 20** (và tài khoản Git/GitHub có quyền clone repo).
+## Chạy từ mã nguồn
 
 ```powershell
-git clone https://github.com/Hungsilver/multi-agent-studio.git
-cd multi-agent-studio
-powershell -ExecutionPolicy Bypass -File .\scripts\install.ps1 -CreateShortcut
+cd ui; npm install; cd ..
+
+# Chế độ dev: Vite + cửa sổ Tauri (lõi Rust thật)
+cd ui; npx vite --port 1420        # cửa sổ 1
+cargo run -p app-tauri             # cửa sổ 2
+
+# Bản production (UI nhúng vào exe)
+cd ui; npm run build; cd ..
+cargo build --release -p app-tauri --features custom-protocol
+.\target\release\multi-agent-studio.exe
 ```
 
-Script `scripts/install.ps1` sẽ tự động:
-- Chạy `npm install` và xử lý luôn lỗi npm 11 bỏ qua script cài `electron.exe`.
-- Build ứng dụng (`npm run build`).
-- Tạo shortcut **Multi-Agent Studio** trên Desktop (khi truyền `-CreateShortcut`).
-
-Để mở app ở chế độ dev:
+Chạy UI trong trình duyệt nối với lõi Rust thật (dùng cho kiểm thử UI tự động), dữ liệu riêng ở `%APPDATA%\MultiAgentStudio2-dev\`:
 
 ```powershell
-npm run dev
+$env:MAS_BRIDGE_TOKEN = 'dev'; cargo run -p mas-app --bin mas-devserver
+# mở http://localhost:1420/?bridge=ws%3A%2F%2F127.0.0.1%3A17420%2F%3Ftoken%3Ddev
 ```
 
----
-
-## Cập nhật khi có thay đổi mới
-
-> **Bảo toàn dữ liệu 100%**: Toàn bộ lịch sử phiên AI, Session Memory, workspaces, danh mục Apps và cài đặt giao diện được lưu riêng tại `%APPDATA%\MultiAgentStudio\` (`workspace.db`, `apps.json`), không nằm trong thư mục cài đặt hay mã nguồn nên luôn được giữ nguyên khi cập nhật.
-
-### Nếu máy đó cài bằng file `.exe` (Cách 1)
-
-1. Trong app, vào **Cài đặt → Phiên bản & Cập nhật** → nhấn **Kiểm tra cập nhật** hoặc **Mở GitHub Releases**.
-2. Tải file **`Multi-Agent-Studio-Setup-<version>.exe`** mới nhất từ GitHub Releases.
-3. Chạy đè file `.exe` mới (chỉ mất vài giây, dữ liệu giữ nguyên).
-
-### Nếu máy đó chạy từ mã nguồn Git (Cách 2)
-
-- **Cách A (Trong app)**: Vào **Cài đặt → Kiểm tra cập nhật** → nếu có commit mới trên `main`, nhấn **Cập nhật từ Git**.
-- **Cách B (PowerShell 1 lệnh)**:
+## Kiểm thử
 
 ```powershell
-cd multi-agent-studio
-powershell -ExecutionPolicy Bypass -File .\scripts\update.ps1
+cargo test --workspace --exclude app-tauri   # lõi Rust, gồm test parity UI ↔ lõi
+cd ui; npx tsc --noEmit; npx vitest run      # typecheck và unit test UI
 ```
 
-Script sẽ `git pull --ff-only origin main`, đồng bộ `npm install` và build lại bản mới.
+## Dữ liệu
 
----
+Toàn bộ phiên AI, Session Memory, workspaces, danh mục Apps và cài đặt nằm ở `%APPDATA%\MultiAgentStudio2\` (`mas.db` SQLite, `app-logs\`, `logs\`, `skills\`), tách khỏi thư mục cài đặt nên được giữ nguyên khi cập nhật. Dữ liệu v1 (`%APPDATA%\MultiAgentStudio\`) không được dùng nữa.
 
-## Dành cho người phát hành bản mới (Maintainer)
+## Chưa làm
 
-Khi bạn có code mới muốn phát hành cho các máy khác:
-
-1. Cập nhật số phiên bản trong `package.json` (ví dụ `1.0.0` → `1.0.1`).
-2. Commit và push lên nhánh `main`:
-   ```powershell
-   git add -A
-   git commit -m "chore: release v1.0.1"
-   git push origin main
-   ```
-3. Đánh tag phiên bản để **GitHub Actions** (`.github/workflows/release.yml`) tự động test, build `.exe` và đăng lên **GitHub Releases**:
-   ```powershell
-   git tag v1.0.1
-   git push origin v1.0.1
-   ```
-4. Hoặc đóng gói `.exe` trực tiếp tại máy Windows:
-   ```powershell
-   npm run dist:win
-   ```
-   File cài đặt sẽ nằm trong `release\<version>\Multi-Agent-Studio-Setup-<version>.exe`.
-
----
-
-## Lệnh phát triển
-
-```powershell
-npm install       # Cài dependencies
-npm run dev       # Chạy chế độ phát triển
-npm run typecheck # Kiểm tra TypeScript (main + renderer)
-npm test          # Chạy toàn bộ unit & integration tests
-npm run build     # Build bản production (out/)
-npm run dist:win  # Build và đóng gói Windows Installer (.exe)
-```
+- Bộ cài `.exe` (NSIS) và luồng phát hành tự động cho v2. Hiện chỉ có file chạy trực tiếp ở `target\release\`.
+- Xóa code Electron v1 (`src/`, `electron-builder.yml`, dependency Electron ở `package.json` gốc).
