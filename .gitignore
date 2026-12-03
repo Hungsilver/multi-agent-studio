@@ -7,3 +7,5 @@ release/
 .ai-coding-worktrees/
 graphify-out/
 .env*
+target/
+ui/dist/
