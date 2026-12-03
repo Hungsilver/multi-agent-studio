@@ -33,4 +33,6 @@ export interface PostgresQueryResponse {
   results: PostgresResult[]
   elapsedMs: number
   omittedResults: number
+  /** Transaction state after the statements ran (SQL queries only). */
+  transaction?: 'idle' | 'open' | 'failed'
 }

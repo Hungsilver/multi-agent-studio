@@ -1,5 +1,5 @@
 import Editor from '@monaco-editor/react'
-import { ArrowLeft, ChevronDown, Database, Eye, EyeOff, Play, Plug, Plus, RefreshCw, Table2, Trash2, Unplug } from 'lucide-react'
+import { ArrowLeft, Check, ChevronDown, Copy, Database, Eye, EyeOff, KeyRound, Play, Plug, Plus, RefreshCw, Square, Table2, Trash2, Unplug } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { editor } from 'monaco-editor'
@@ -15,6 +15,8 @@ import { ensureMonacoSetup } from '../../lib/monaco-setup'
 import { formatIpcError } from '../../lib/os-actions'
 import { useSettingsStore } from '../../stores/useSettingsStore'
 import { parsePostgresUrl } from './postgres-url'
+import { ROW_COMMANDS, statementCommands } from './sql-commands'
+import { registerSqlCompletion, setSqlCompletionRelations } from './sql-completion'
 
 const initialConnection: PostgresConnectionInput = {
   host: 'localhost', port: 5432, database: 'postgres', user: 'postgres', password: '', ssl: false
@@ -48,17 +50,18 @@ interface ConnectionRequest {
   savePassword: boolean
 }
 
-function ConnectionForm({ busy, profile, onSubmit }: {
+function ConnectionForm({ busy, profile, template, onSubmit }: {
   busy: boolean
   profile: PostgresProfile | null
+  /** Server of the connection already open: a new connection usually goes to the same one. */
+  template?: Omit<PostgresConnectionInput, 'password' | 'database'>
   onSubmit: (request: () => ConnectionRequest, test: boolean) => void
 }): React.JSX.Element {
-  const initial = profile ?? initialConnection
+  const initial = profile ?? { ...initialConnection, ...template }
   const [host, setHost] = useState(initial.host)
   const [ssl, setSsl] = useState(initial.ssl)
   const [method, setMethod] = useState<'host' | 'url'>('host')
   const [save, setSave] = useState(Boolean(profile))
-  const [allDatabases, setAllDatabases] = useState(profile?.allDatabases ?? false)
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [revealedPassword, setRevealedPassword] = useState('')
@@ -101,14 +104,14 @@ function ConnectionForm({ busy, profile, onSubmit }: {
       const fields = {
         host: host.trim(),
         port: Number(form.get('port') || 5432),
-        database: String(form.get('database') || (allDatabases ? 'postgres' : '')),
+        database: String(form.get('database') || 'postgres'),
         user: String(form.get('user') ?? ''),
         password,
         ssl
       }
       return {
         input: method === 'url' ? parsePostgresUrl(String(form.get('url')), fields) : fields,
-        allDatabases, save, savePassword: form.get('savePassword') === 'on'
+        allDatabases: false, save, savePassword: form.get('savePassword') === 'on'
       }
     }, submitter?.getAttribute('data-test-connection') === 'true')
   }
@@ -148,13 +151,10 @@ function ConnectionForm({ busy, profile, onSubmit }: {
           </label>
         </div>
         <label className="block text-xs">Database
-          <input name="database" required={!allDatabases} defaultValue={initial.database} className={fieldClass} placeholder="postgres" />
+          <input name="database" defaultValue={initial.database} className={fieldClass} placeholder="postgres" />
+          <span className="mt-1 block text-[10px] text-[var(--muted)]">Sau khi kết nối có thể đổi sang database khác cùng máy chủ.</span>
         </label>
         </>}
-        <label className="flex items-center gap-2 text-xs">
-          <input type="checkbox" checked={allDatabases} onChange={(event) => setAllDatabases(event.target.checked)} />
-          Hiển thị tất cả database có quyền kết nối
-        </label>
         <div className="grid grid-cols-2 gap-3">
           <label className="text-xs">Người dùng
             <input name="user" autoComplete="username" required={method === 'host'} defaultValue={initial.user} className={fieldClass} />
@@ -206,26 +206,41 @@ function ConnectionForm({ busy, profile, onSubmit }: {
   )
 }
 
-function ResultGrid({ response }: { response: PostgresQueryResponse }): React.JSX.Element {
+function ResultGrid({ response, statement }: { response: PostgresQueryResponse; statement?: string }): React.JSX.Element {
   // Last statement first: in `BEGIN; UPDATE …` or `SET …; SELECT …` that is the one the user wants.
   const [index, setIndex] = useState(() => Math.max(0, response.results.length - 1))
   const item = response.results[index]
+  const cmds = statement ? statementCommands(statement) : []
+  const commandAt = (i: number): string => (cmds.length === response.results.length ? cmds[i] : response.results[i].columns.length ? 'SELECT' : 'OK')
+  const command = item ? commandAt(index) : ''
+  const countsRows = ROW_COMMANDS.has(command)
+  const [copied, setCopied] = useState(false)
+  const copyTsv = (): void => {
+    if (!item) return
+    // Tab-separated so it pastes straight into Excel/Sheets; tabs/newlines inside cells would break the grid.
+    const cell = (v: string | null): string => (v ?? '').replace(/[\t\r\n]+/g, ' ')
+    const text = [item.columns.map(cell).join('\t'), ...item.rows.map((r) => r.map(cell).join('\t'))].join('\n')
+    void navigator.clipboard.writeText(text).then(() => {
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1500)
+    })
+  }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-[var(--border)] px-3 py-2 text-xs">
         {response.results.length > 1 && (
           <select aria-label="Tập kết quả" className="rounded border border-[var(--border)] bg-[var(--surface)] px-2 py-1" value={index} onChange={(event) => setIndex(Number(event.target.value))}>
-            {response.results.map((result, i) => <option key={i} value={i}>{i + 1}. {result.command || 'Kết quả'}</option>)}
+            {response.results.map((_result, i) => <option key={i} value={i}>{i + 1}. {commandAt(i)}</option>)}
           </select>
         )}
-        <span className="text-[var(--ok)]">{item?.command || 'Đã thực thi'}</span>
+        <span className="font-medium text-[var(--ok)]">{command || 'Đã thực thi'}</span>
         {item && (
           <span>
             {item.columns.length
               ? item.truncated && item.rowCount !== null && item.rowCount > item.rows.length
                 ? `${item.rows.length.toLocaleString('vi-VN')} / ${item.rowCount.toLocaleString('vi-VN')} dòng hiển thị`
                 : `${item.rows.length.toLocaleString('vi-VN')} dòng hiển thị`
-              : item.rowCount !== null
+              : item.rowCount !== null && countsRows
                 ? `${item.rowCount.toLocaleString('vi-VN')} dòng ảnh hưởng`
                 : 'Đã hoàn tất'}
           </span>
@@ -233,6 +248,13 @@ function ResultGrid({ response }: { response: PostgresQueryResponse }): React.JS
         <span className="text-[var(--muted)]">{response.elapsedMs.toLocaleString('vi-VN')} ms</span>
         {item?.truncated && <span className="text-[var(--warn)]">Kết quả đã rút gọn</span>}
         {response.omittedResults > 0 && <span className="text-[var(--warn)]">Còn {response.omittedResults} tập kết quả</span>}
+        {item && item.columns.length > 0 && item.rows.length > 0 && (
+          <button type="button" className="btn-ghost ml-auto inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[var(--muted)]"
+            title="Chép các dòng đang hiển thị (dạng TSV, dán được vào Excel)" onClick={copyTsv}>
+            {copied ? <Check className="h-3.5 w-3.5 text-[var(--ok)]" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+            {copied ? 'Đã chép' : 'Chép'}
+          </button>
+        )}
       </div>
       {item && item.columns.length > 0 && (
         <div className="min-h-0 flex-1 overflow-auto">
@@ -263,288 +285,454 @@ function ResultGrid({ response }: { response: PostgresQueryResponse }): React.JS
   )
 }
 
+/** Per-connection workspace state, kept while the user switches between connections. */
+interface ConnView {
+  databases: string[]
+  catalog: PostgresRelation[]
+  catalogLoaded: boolean
+  search: string
+  selected: PostgresRelation | null
+  sql: string
+  response: PostgresQueryResponse | null
+  source: string
+  /** Last known transaction state, from the most recent SQL run. */
+  tx?: 'idle' | 'open' | 'failed'
+  /** SQL behind `response` (for result labels); unset for table previews. */
+  statement?: string
+}
+
+const emptyView = (): ConnView => ({
+  databases: [], catalog: [], catalogLoaded: false, search: '', selected: null, sql: starterSql, response: null, source: 'Kết quả'
+})
+
+type MainView = 'pick' | 'setup' | 'workspace'
+
+const sameTarget = (a: Omit<PostgresConnectionInput, 'password'>, b: Omit<PostgresConnectionInput, 'password'>): boolean =>
+  a.host.toLowerCase() === b.host.toLowerCase() && a.port === b.port && a.user === b.user && a.database === b.database
+
 export function DatabaseWorkspace({ visible }: { visible: boolean }): React.JSX.Element | null {
-  const [connection, setConnection] = useState<PostgresConnectionInfo | null>(null)
+  const [conns, setConns] = useState<PostgresConnectionInfo[]>([])
+  const [activeId, setActiveId] = useState<string | null>(null)
+  const [views, setViews] = useState<Record<string, ConnView>>({})
+  const [main, setMain] = useState<MainView>('pick')
   const [profiles, setProfiles] = useState(readProfiles)
   const [profile, setProfile] = useState<PostgresProfile | null>(null)
-  const [showSetup, setShowSetup] = useState(false)
-  const [notice, setNotice] = useState('')
-  const [databases, setDatabases] = useState<string[]>([])
-  const activeCredentials = useRef<{ input: PostgresConnectionInput; credential?: string } | null>(null)
-  const [catalog, setCatalog] = useState<PostgresRelation[]>([])
-  const [search, setSearch] = useState('')
-  const [selected, setSelected] = useState<PostgresRelation | null>(null)
-  const [sql, setSql] = useState(starterSql)
-  const [response, setResponse] = useState<PostgresQueryResponse | null>(null)
-  const [source, setSource] = useState('Kết quả')
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const busyRef = useRef(false)
+  // Messages belong to a connection ('form' for the connection form) so one
+  // connection's error never shows while looking at another.
+  const [messages, setMessages] = useState<Record<string, { kind: 'error' | 'notice'; text: string }>>({})
+  const say = (key: string, kind: 'error' | 'notice', text: string): void => setMessages((all) => ({ ...all, [key]: { kind, text } }))
+  const clearMessage = (key: string): void => setMessages(({ [key]: _gone, ...rest }) => rest)
+  // Busy per connection ('form' for the connection form): a slow query on one
+  // connection never blocks working on another.
+  const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(new Set())
+  const busyRef = useRef(new Set<string>())
   const sqlEditor = useRef<editor.IStandaloneCodeEditor | null>(null)
   const theme = useSettingsStore((s) => s.settings.theme)
+
+  const active = conns.find((c) => c.id === activeId) ?? null
+  const view = (activeId && views[activeId]) || emptyView()
+  const activeBusy = activeId ? busyIds.has(activeId) : false
+  const formBusy = busyIds.has('form')
+
+  const patchView = (id: string, patch: Partial<ConnView> | ((v: ConnView) => Partial<ConnView>)): void =>
+    setViews((all) => {
+      const cur = all[id] ?? emptyView()
+      return { ...all, [id]: { ...cur, ...(typeof patch === 'function' ? patch(cur) : patch) } }
+    })
+
+  async function run(key: string, action: () => Promise<void>): Promise<void> {
+    if (busyRef.current.has(key)) return
+    busyRef.current.add(key)
+    setBusyIds(new Set(busyRef.current))
+    clearMessage(key)
+    try {
+      await action()
+    } catch (err) {
+      const code = (err as { code?: string })?.code
+      // The core lost this connection (app restarted, server dropped it): forget it here too.
+      if (code === 'CLOSED' && key !== 'form') {
+        setConns((all) => all.filter((c) => c.id !== key))
+        setActiveId((cur) => (cur === key ? null : cur))
+        say('form', 'error', formatIpcError(err))
+        return
+      }
+      say(key, code === 'CANCELLED' ? 'notice' : 'error', formatIpcError(err))
+    } finally {
+      busyRef.current.delete(key)
+      setBusyIds(new Set(busyRef.current))
+    }
+  }
 
   useEffect(() => {
     if (visible) ensureMonacoSetup()
     else sqlEditor.current = null
   }, [visible])
 
-  async function run(action: () => Promise<void>): Promise<void> {
-    if (busyRef.current) return
-    busyRef.current = true
-    setBusy(true)
-    setError('')
-    setNotice('')
-    try {
-      await action()
-    } catch (err) {
-      const message = formatIpcError(err)
-      setError(/no handler registered for ['"]postgres:/i.test(message)
-        ? 'Phiên Electron đang dùng bản cũ. Hãy khởi động lại Multi-Agent Studio để dùng kết nối PostgreSQL mới.'
-        : message)
-    } finally {
-      busyRef.current = false
-      setBusy(false)
-    }
-  }
+  // Adopt connections the core still holds, e.g. after "Tải lại giao diện".
+  useEffect(() => {
+    let alive = true
+    void window.workspaceApi.listPostgresConnections().then((open) => {
+      if (!alive || open.length === 0) return
+      setConns(open)
+      setActiveId((cur) => cur ?? open[0].id)
+      setMain('workspace')
+    }).catch(() => {})
+    return () => { alive = false }
+  }, [])
 
-  async function loadCatalog(id: string): Promise<void> {
-    const next = await window.workspaceApi.listPostgresRelations(id)
-    setCatalog(next)
-    setSelected((current) => current ? next.find((item) => item.schema === current.schema && item.name === current.name) ?? null : null)
-  }
+  // Load schema + database list the first time a connection is shown.
+  useEffect(() => {
+    if (!activeId || views[activeId]?.catalogLoaded || busyRef.current.has(activeId)) return
+    const id = activeId
+    void run(id, async () => {
+      const catalog = await window.workspaceApi.listPostgresRelations(id)
+      const databases = await window.workspaceApi.listPostgresDatabases(id).catch(() => [] as string[])
+      patchView(id, { catalog, databases, catalogLoaded: true })
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeId, views])
 
   function storeProfiles(next: PostgresProfile[]): void {
     localStorage.setItem(profilesKey, JSON.stringify(next))
     setProfiles(next)
   }
 
+  function openSetup(next: PostgresProfile | null): void {
+    setProfile(next)
+    setMain('setup')
+    clearMessage('form')
+  }
+
+  function activate(id: string): void {
+    setActiveId(id)
+    setMain('workspace')
+  }
+
   function submitConnection(request: () => ConnectionRequest, test: boolean): void {
-    void run(async () => {
-      if (typeof window.workspaceApi.testPostgres !== 'function') {
-        throw new Error('Phiên Electron đang dùng bản cũ. Hãy khởi động lại Multi-Agent Studio để dùng kết nối PostgreSQL mới.')
-      }
+    void run('form', async () => {
       const { input, allDatabases, save, savePassword } = request()
       const credential = profile?.credential
       if (test) {
         await window.workspaceApi.testPostgres(input, credential)
-        setNotice('Kết nối PostgreSQL thành công.')
+        say('form', 'notice', 'Kết nối PostgreSQL thành công.')
         return
       }
-      const sealed = save && savePassword ? await window.workspaceApi.sealPostgresPassword(input, credential) : undefined
-      const active = await window.workspaceApi.connectPostgres(input, credential)
-      activeCredentials.current = { input, credential }
-      setConnection(active)
-      await loadCatalog(active.id)
-      if (allDatabases) setDatabases(await window.workspaceApi.listPostgresDatabases(active.id))
+      // Seal only a newly typed password; an unchanged saved one keeps its existing entry.
+      const sealed = save && savePassword && (input.password || !credential) ? await window.workspaceApi.sealPostgresPassword(input, credential) : undefined
+      const opened = await window.workspaceApi.connectPostgres(input, credential)
+      setConns((all) => [...all, opened])
+      setViews((all) => ({ ...all, [opened.id]: emptyView() }))
+      setActiveId(opened.id)
+      setMain('workspace')
       if (save) {
         const { password: _password, ...settings } = input
-        const saved = { ...settings, id: profile?.id ?? crypto.randomUUID(), allDatabases, credential: sealed }
+        const credentialKept = sealed ?? (savePassword ? profile?.credential : undefined)
+        const saved = { ...settings, id: profile?.id ?? crypto.randomUUID(), allDatabases, credential: credentialKept }
         storeProfiles([...profiles.filter(({ id }) => id !== saved.id), saved])
         setProfile(saved)
+        // A replaced or no-longer-saved password is removed from the credential store.
+        if (profile?.credential && profile.credential !== credentialKept) void window.workspaceApi.forgetPostgresPassword(profile.credential).catch(() => {})
       }
+    })
+  }
+
+  function disconnect(id: string): void {
+    void run(id, async () => {
+      try {
+        await window.workspaceApi.disconnectPostgres(id)
+      } catch (err) {
+        if ((err as { code?: string })?.code !== 'TX_OPEN') throw err
+        const name = conns.find((c) => c.id === id)?.database ?? ''
+        if (!window.confirm(`Kết nối "${name}" còn transaction chưa COMMIT. Ngắt kết nối sẽ ROLLBACK toàn bộ thay đổi chưa lưu. Tiếp tục?`)) return
+        await window.workspaceApi.disconnectPostgres(id, true)
+      }
+      const rest = conns.filter((c) => c.id !== id)
+      setConns(rest)
+      setViews(({ [id]: _gone, ...others }) => others)
+      if (activeId === id) {
+        setActiveId(rest[0]?.id ?? null)
+        if (rest.length === 0) setMain('pick')
+      }
+    })
+  }
+
+  function switchDatabase(id: string, database: string): void {
+    void run(id, async () => {
+      const info = await window.workspaceApi.switchPostgresDatabase(id, database)
+      setConns((all) => all.map((c) => (c.id === id ? info : c)))
+      // Keep the SQL the user typed; everything tied to the old database resets.
+      patchView(id, (v) => ({ ...emptyView(), sql: v.sql, databases: v.databases }))
+      const catalog = await window.workspaceApi.listPostgresRelations(id)
+      patchView(id, { catalog, catalogLoaded: true })
     })
   }
 
   function inspect(relation: PostgresRelation, mode: 'data' | 'columns'): void {
-    if (!connection) return
-    void run(async () => {
-      setSelected(relation)
-      setSource(`${relation.schema}.${relation.name} · ${mode === 'data' ? 'Dữ liệu' : 'Cột'}`)
-      setResponse(null)
-      setResponse(await window.workspaceApi.inspectPostgresRelation(connection.id, relation.schema, relation.name, mode))
+    if (!active) return
+    const id = active.id
+    void run(id, async () => {
+      patchView(id, { selected: relation, source: `${relation.schema}.${relation.name} · ${mode === 'data' ? 'Dữ liệu' : 'Cột'}`, response: null, statement: undefined })
+      const response = await window.workspaceApi.inspectPostgresRelation(id, relation.schema, relation.name, mode)
+      patchView(id, { response })
+    })
+  }
+
+  function execute(id: string, statement: string): void {
+    void run(id, async () => {
+      patchView(id, { source: 'Kết quả SQL', response: null, statement })
+      try {
+        const response = await window.workspaceApi.queryPostgres(id, statement)
+        patchView(id, { response, tx: response.transaction })
+      } catch (err) {
+        // A failing statement inside BEGIN leaves the transaction aborted.
+        if (/Transaction hiện đang lỗi/.test(formatIpcError(err))) patchView(id, { tx: 'failed' })
+        throw err
+      }
     })
   }
 
   function runSql(): void {
-    if (!connection) return
+    if (!active) return
     const instance = sqlEditor.current
     const selection = instance?.getSelection()
     // A real selection (even whitespace-only) never falls back to running the whole buffer.
     const statement = selection && !selection.isEmpty()
       ? (instance?.getModel()?.getValueInRange(selection) ?? '').trim()
-      : sql.trim()
-    if (!statement) return
-    void run(async () => {
-      setSource('Kết quả SQL')
-      setResponse(null)
-      setResponse(await window.workspaceApi.queryPostgres(connection.id, statement))
-    })
+      : view.sql.trim()
+    if (statement) execute(active.id, statement)
   }
+
+  function stopQuery(): void {
+    if (!active) return
+    const id = active.id
+    window.workspaceApi.cancelPostgresQuery(id).catch((err) => say(id, 'error', formatIpcError(err)))
+  }
+
+  // Autocomplete offers the tables of the connection on screen.
+  useEffect(() => { setSqlCompletionRelations(view.catalog) }, [view.catalog])
 
   if (!visible) return null
 
   const groups = new Map<string, PostgresRelation[]>()
-  const filter = search.trim().toLowerCase()
-  for (const relation of catalog) {
+  const filter = view.search.trim().toLowerCase()
+  for (const relation of view.catalog) {
     if (!`${relation.schema}.${relation.name}`.toLowerCase().includes(filter)) continue
     const group = groups.get(relation.schema)
     if (group) group.push(relation)
     else groups.set(relation.schema, [relation])
   }
+  const showWorkspace = main === 'workspace' && active
+  const message = messages[showWorkspace ? active.id : 'form']
 
   return (
     <section aria-label="Database" className="flex min-h-0 min-w-0 flex-1 flex-col" data-database-workspace>
       <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[var(--border)] bg-[var(--header)] px-4 py-2.5">
-        {connection
+        {showWorkspace
           ? <img src={postgresLogo} alt="PostgreSQL" className="size-4 object-contain" />
           : <Database className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />}
         <h1 className="text-sm font-semibold">Database</h1>
-        {connection && <>
-          <span className="max-w-full truncate text-xs text-[var(--ok)]" title={`${connection.user}@${connection.host}:${connection.port}`}>
-            {connection.database} · {connection.host}:{connection.port}
+        {showWorkspace && <>
+          <span className="max-w-full truncate text-xs text-[var(--ok)]" title={`${active.user}@${active.host}:${active.port}/${active.database}`}>
+            {active.database} · {active.user}@{active.host}:{active.port}
           </span>
-          <button type="button" disabled={busy} className={`${buttonClass} ml-auto`} onClick={() => void run(async () => {
-            await window.workspaceApi.disconnectPostgres(connection.id)
-            activeCredentials.current = null
-            setConnection(null)
-            setDatabases([])
-            setSelected(null)
-            setCatalog([])
-            setSearch('')
-            setResponse(null)
-            setSource('Kết quả')
-          })}><Unplug className="h-3.5 w-3.5" aria-hidden="true" />Ngắt kết nối</button>
+          <button type="button" disabled={activeBusy} className={`${buttonClass} ml-auto`} onClick={() => disconnect(active.id)}>
+            <Unplug className="h-3.5 w-3.5" aria-hidden="true" />Ngắt kết nối
+          </button>
         </>}
       </header>
-      {error && <p role="alert" className="shrink-0 break-words border-b border-[var(--border)] bg-[var(--err-bg)] px-4 py-2 text-xs text-[var(--err)]">{error}</p>}
-      {notice && <p role="status" className="border-b border-[var(--border)] px-4 py-2 text-xs text-[var(--ok)]">{notice}</p>}
-      {!connection ? (
-        <div className="flex min-h-0 flex-1">
-          <aside aria-label="Nguồn dữ liệu" className="w-52 shrink-0 overflow-auto border-r border-[var(--border)] bg-[var(--surface)] p-2">
-            <div className="mb-2 flex items-center justify-between px-1">
-              <h2 className="text-xs font-semibold">Nguồn dữ liệu</h2>
-              <button type="button" title="Thêm nguồn dữ liệu" aria-label="Thêm nguồn dữ liệu" className="btn-ghost rounded p-1.5" disabled={busy}
-                onClick={() => { setShowSetup(false); setProfile(null); setError(''); setNotice('') }}>
-                <Plus className="h-4 w-4" aria-hidden="true" />
-              </button>
+      {message && (
+        <div role={message.kind === 'error' ? 'alert' : 'status'}
+          className={`flex shrink-0 items-start gap-2 break-words border-b border-[var(--border)] px-4 py-2 text-xs ${message.kind === 'error' ? 'bg-[var(--err-bg)] text-[var(--err)]' : 'text-[var(--ok)]'}`}>
+          <span className="min-w-0 flex-1 whitespace-pre-wrap">{message.text}</span>
+          <button type="button" className="btn-ghost -my-0.5 rounded px-1.5 text-[var(--muted)]" aria-label="Đóng thông báo"
+            onClick={() => clearMessage(showWorkspace ? active.id : 'form')}>×</button>
+        </div>
+      )}
+      <div className="flex min-h-0 flex-1">
+        <aside aria-label="Kết nối" className="flex w-56 shrink-0 flex-col overflow-auto border-r border-[var(--border)] bg-[var(--surface)] p-2 max-lg:w-48">
+          <div className="mb-1 flex items-center justify-between px-1">
+            <h2 className="text-xs font-semibold">Kết nối</h2>
+            <button type="button" title="Thêm kết nối" aria-label="Thêm kết nối" className="btn-ghost rounded p-1.5"
+              onClick={() => { setProfile(null); setMain('pick'); clearMessage('form') }}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+          {conns.length > 0 && (
+            <div className="mb-2" data-open-connections>
+              <p className="px-1 py-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--muted)]">Đang mở</p>
+              {conns.map((c) => {
+                const isActive = c.id === activeId && main === 'workspace'
+                return (
+                  <div key={c.id} className="group flex items-center gap-0.5">
+                    <button type="button" aria-pressed={isActive} onClick={() => activate(c.id)}
+                      className="btn-ghost flex min-w-0 flex-1 items-center gap-2 rounded px-2 py-1.5 text-left text-xs aria-pressed:bg-[var(--sel)]"
+                      title={`${c.user}@${c.host}:${c.port}/${c.database}`}>
+                      <span className={`size-1.5 shrink-0 rounded-full ${busyIds.has(c.id) ? 'animate-pulse bg-[var(--warn)]' : views[c.id]?.tx === 'open' || views[c.id]?.tx === 'failed' ? 'bg-[var(--warn)]' : 'bg-[var(--ok)]'}`}
+                        title={views[c.id]?.tx === 'open' ? 'Có transaction chưa COMMIT' : undefined} aria-hidden="true" />
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium">{c.database}</span>
+                        <span className="block truncate text-[10px] text-[var(--muted)]">{c.user}@{c.host}:{c.port}</span>
+                      </span>
+                    </button>
+                    <button type="button" disabled={busyIds.has(c.id)} className="btn-ghost rounded p-1.5 opacity-60 group-hover:opacity-100"
+                      title="Ngắt kết nối" aria-label={`Ngắt kết nối ${c.database}`} onClick={() => disconnect(c.id)}>
+                      <Unplug className="h-3.5 w-3.5 text-[var(--muted)]" aria-hidden="true" />
+                    </button>
+                  </div>
+                )
+              })}
             </div>
-            {profiles.map((saved) => (
-              <div key={saved.id} className="flex items-center gap-0.5">
-                <button type="button" disabled={busy} aria-pressed={saved.id === profile?.id && showSetup}
+          )}
+          <p className="px-1 py-1 text-[10px] font-semibold uppercase tracking-wide text-[var(--muted)]">Đã lưu</p>
+          {profiles.length === 0 && <p className="px-1 py-1 text-[11px] text-[var(--muted)]">Chưa có. Tích "Lưu kết nối" khi kết nối để dùng lại.</p>}
+          {profiles.map((saved) => {
+            const open = conns.find((c) => sameTarget(c, saved))
+            return (
+              <div key={saved.id} className="group flex items-center gap-0.5">
+                <button type="button" aria-pressed={main === 'setup' && saved.id === profile?.id}
                   className="btn-ghost flex min-w-0 flex-1 items-center gap-2 rounded px-2 py-1.5 text-left text-xs aria-pressed:bg-[var(--sel)]"
-                  title={`${saved.user}@${saved.host}:${saved.port}/${saved.database}`}
-                  onClick={() => { setProfile(saved); setShowSetup(true); setError(''); setNotice('') }}>
-                  <img src={postgresLogo} alt="PostgreSQL" className="size-4 shrink-0 object-contain" />
-                  <span className="truncate">{saved.database} · {saved.host}</span>
+                  title={open ? 'Đang mở: bấm để chuyển tới' : `${saved.user}@${saved.host}:${saved.port}/${saved.database}`}
+                  onClick={() => (open ? activate(open.id) : openSetup(saved))}>
+                  <img src={postgresLogo} alt="" className="size-4 shrink-0 object-contain" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">{saved.database}</span>
+                    <span className="block truncate text-[10px] text-[var(--muted)]">{saved.user}@{saved.host}:{saved.port}</span>
+                  </span>
+                  {saved.credential && <KeyRound className="h-3 w-3 shrink-0 text-[var(--muted)]" aria-label="Đã lưu mật khẩu" />}
+                  {open && <span className="size-1.5 shrink-0 rounded-full bg-[var(--ok)]" title="Đang mở" />}
                 </button>
-                <button type="button" disabled={busy} className="btn-ghost rounded p-1.5" title="Xóa kết nối đã lưu" aria-label={`Xóa kết nối ${saved.database}`}
-                  onClick={() => void run(async () => {
+                <button type="button" className="btn-ghost rounded p-1.5 opacity-60 group-hover:opacity-100" title="Xóa kết nối đã lưu" aria-label={`Xóa kết nối đã lưu ${saved.database}`}
+                  onClick={() => {
+                    if (!window.confirm(`Xóa kết nối đã lưu "${saved.database} · ${saved.user}@${saved.host}:${saved.port}"${saved.credential ? ' và mật khẩu đã lưu' : ''}?`)) return
                     storeProfiles(profiles.filter(({ id }) => id !== saved.id))
+                    if (saved.credential) void window.workspaceApi.forgetPostgresPassword(saved.credential).catch(() => {})
                     if (profile?.id === saved.id) setProfile(null)
-                  })}><Trash2 className="h-3.5 w-3.5 text-[var(--muted)]" aria-hidden="true" /></button>
+                  }}><Trash2 className="h-3.5 w-3.5 text-[var(--muted)]" aria-hidden="true" /></button>
               </div>
-            ))}
-          </aside>
+            )
+          })}
+        </aside>
+
+        {!showWorkspace ? (
           <div className="flex min-w-0 flex-1 flex-col items-start overflow-auto px-5 py-6">
-            {showSetup ? (
+            {main === 'setup' ? (
               <>
-                <button type="button" disabled={busy} className="btn-ghost mb-2 inline-flex items-center gap-1 rounded px-2 py-1 text-xs"
-                  onClick={() => { setShowSetup(false); setProfile(null); setError(''); setNotice('') }}>
-                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />Chọn loại database
+                <button type="button" disabled={formBusy} className="btn-ghost mb-2 inline-flex items-center gap-1 rounded px-2 py-1 text-xs"
+                  onClick={() => { setMain(conns.length && activeId ? 'workspace' : 'pick'); setProfile(null); clearMessage('form') }}>
+                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />{conns.length && activeId ? 'Quay lại kết nối đang mở' : 'Chọn loại database'}
                 </button>
-                <ConnectionForm key={profile?.id ?? 'new'} busy={busy} profile={profile} onSubmit={submitConnection} />
+                <ConnectionForm key={profile?.id ?? `new:${active?.id ?? ''}`} busy={formBusy} profile={profile} onSubmit={submitConnection}
+                  template={active ? { host: active.host, port: active.port, user: active.user, ssl: active.ssl } : undefined} />
               </>
             ) : (
               <>
-                <h2 className="mb-3 text-sm font-semibold">Chọn loại database</h2>
+                <h2 className="mb-1 text-sm font-semibold">Thêm kết nối</h2>
+                <p className="mb-3 text-xs text-[var(--muted)]">Có thể mở nhiều kết nối cùng lúc và chuyển qua lại ở cột bên trái.</p>
                 <button type="button" className="btn-ghost inline-flex min-w-44 items-center gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm"
-                  onClick={() => { setProfile(null); setShowSetup(true) }}>
+                  onClick={() => openSetup(null)}>
                   <img src={postgresLogo} alt="" className="size-6 object-contain" />PostgreSQL
                 </button>
               </>
             )}
           </div>
-        </div>
-      ) : (
-        <div className="flex min-h-0 flex-1">
-          <aside aria-label="Schema và bảng" className="flex w-60 shrink-0 flex-col border-r border-[var(--border)] bg-[var(--surface)] max-lg:w-48">
-            <div className="flex items-center justify-between px-3 pt-2">
-              <h2 className="text-xs font-semibold">Schema và bảng</h2>
-              <button type="button" className="btn-ghost rounded p-1.5 disabled:opacity-50" aria-label="Làm mới danh sách bảng" title="Làm mới danh sách bảng" disabled={busy}
-                onClick={() => void run(() => loadCatalog(connection.id))}><RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /></button>
-            </div>
-            <div className="px-3 pb-2">
-              {databases.length > 0 && (
-                <select aria-label="Database đang dùng" className={fieldClass} disabled={busy} value={connection.database}
-                  onChange={(event) => {
-                    const database = event.target.value
-                    const credentials = activeCredentials.current
-                    if (!credentials || database === connection.database) return
-                    void run(async () => {
-                      const input = { ...credentials.input, database }
-                      const active = await window.workspaceApi.connectPostgres(input, credentials.credential, connection.id)
-                      activeCredentials.current = { ...credentials, input }
-                      setConnection(active)
-                      setSelected(null)
-                      setCatalog([])
-                      setResponse(null)
-                      setSource('Kết quả')
-                      await loadCatalog(active.id)
-                    })
-                  }}>
-                  {databases.map((name) => <option key={name}>{name}</option>)}
-                </select>
-              )}
-              <input aria-label="Tìm bảng" placeholder="Tìm bảng…" className={`${fieldClass} !py-1.5 !text-xs`} value={search} onChange={(event) => setSearch(event.target.value)} />
-            </div>
-            <div className="min-h-0 flex-1 overflow-auto px-2 pb-2">
-              {groups.size === 0 && <p className="px-1 py-2 text-xs text-[var(--muted)]">{busy ? 'Đang đọc danh sách…' : 'Không tìm thấy bảng hoặc view.'}</p>}
-              {[...groups].map(([schema, relations]) => (
-                <details key={schema} open>
-                  <summary className="flex cursor-pointer list-none items-center gap-1 py-1 text-xs font-medium">
-                    <ChevronDown className="h-3.5 w-3.5 text-[var(--muted)]" aria-hidden="true" />{schema}
-                  </summary>
-                  {relations.map((relation) => {
-                    const active = selected?.schema === relation.schema && selected.name === relation.name
-                    const Icon = relation.kind === 'table' ? Table2 : Eye
-                    return (
-                      <button key={relation.name} type="button" title={`${relation.name} · ${relation.kind}`} aria-pressed={active} disabled={busy}
-                        onClick={() => inspect(relation, 'data')} className="btn-ghost flex w-full items-center gap-2 rounded py-1.5 pl-5 pr-1 text-left text-xs aria-pressed:bg-[var(--sel)] disabled:opacity-70">
-                        <Icon className="h-3.5 w-3.5 shrink-0 text-[var(--muted)]" aria-hidden="true" />
-                        <span className="truncate">{relation.name}</span>
-                      </button>
-                    )
-                  })}
-                </details>
-              ))}
-            </div>
-          </aside>
-          <div className="flex min-w-0 flex-1 flex-col">
-            <section aria-label="Trình soạn SQL" className="flex h-1/3 min-h-28 shrink-0 flex-col border-b border-[var(--border)]"
-              onKeyDownCapture={(event) => {
-                if (event.key !== 'Enter' || (!event.ctrlKey && !event.metaKey)) return
-                event.preventDefault()
-                event.stopPropagation()
-                runSql()
-              }}>
-              <div className="flex shrink-0 items-center justify-between border-b border-[var(--border)] px-3 py-1.5">
-                <h2 className="text-xs font-semibold">SQL</h2>
-                <button type="button" title="Chạy vùng chọn hoặc toàn bộ SQL (Ctrl+Enter)" className={primaryClass} disabled={busy || !sql.trim()} onClick={runSql}>
-                  <Play className="h-3.5 w-3.5" aria-hidden="true" />Chạy SQL
-                </button>
+        ) : (
+          <>
+            <aside aria-label="Schema và bảng" className="flex w-60 shrink-0 flex-col border-r border-[var(--border)] bg-[var(--surface)] max-lg:w-48">
+              <div className="flex items-center justify-between px-3 pt-2">
+                <h2 className="text-xs font-semibold">Schema và bảng</h2>
+                <button type="button" className="btn-ghost rounded p-1.5 disabled:opacity-50" aria-label="Làm mới danh sách bảng" title="Làm mới danh sách bảng" disabled={activeBusy}
+                  onClick={() => patchView(active.id, { catalogLoaded: false })}><RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /></button>
               </div>
-              <div className="min-h-0 flex-1">
-                <Editor height="100%" language="sql" theme={theme === 'light' ? 'light' : 'vs-dark'} value={sql}
-                  onMount={(instance) => { sqlEditor.current = instance }}
-                  onChange={(value) => setSql(value ?? '')}
-                  options={{ ariaLabel: 'Câu lệnh SQL', minimap: { enabled: false }, scrollBeyondLastLine: false, fontSize: 13, wordWrap: 'on' }} />
+              <div className="space-y-2 px-3 pb-2">
+                {view.databases.length > 1 && (
+                  <select aria-label="Database đang dùng" className={fieldClass} disabled={activeBusy} value={active.database}
+                    onChange={(event) => { if (event.target.value !== active.database) switchDatabase(active.id, event.target.value) }}>
+                    {!view.databases.includes(active.database) && <option>{active.database}</option>}
+                    {view.databases.map((name) => <option key={name}>{name}</option>)}
+                  </select>
+                )}
+                <input aria-label="Tìm bảng" placeholder="Tìm bảng…" className={`${fieldClass} !mt-0 !py-1.5 !text-xs`} value={view.search}
+                  onChange={(event) => patchView(active.id, { search: event.target.value })} />
               </div>
-            </section>
-            <section aria-label="Kết quả PostgreSQL" className="flex min-h-0 flex-1 flex-col">
-              <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-[var(--border)] px-3 py-1.5">
-                <h2 className="mr-auto truncate text-xs font-semibold">{source}</h2>
-                {selected && <>
-                  <button type="button" disabled={busy} className={buttonClass} onClick={() => inspect(selected, 'data')}>Dữ liệu</button>
-                  <button type="button" disabled={busy} className={buttonClass} onClick={() => inspect(selected, 'columns')}>Cấu trúc cột</button>
-                </>}
+              <div className="min-h-0 flex-1 overflow-auto px-2 pb-2">
+                {groups.size === 0 && <p className="px-1 py-2 text-xs text-[var(--muted)]">{!view.catalogLoaded ? 'Đang đọc danh sách…' : filter ? 'Không có bảng khớp.' : 'Database này chưa có bảng hoặc view.'}</p>}
+                {[...groups].map(([schema, relations]) => (
+                  <details key={schema} open>
+                    <summary className="flex cursor-pointer list-none items-center gap-1 py-1 text-xs font-medium">
+                      <ChevronDown className="h-3.5 w-3.5 text-[var(--muted)]" aria-hidden="true" />{schema}
+                      <span className="ml-auto text-[10px] text-[var(--muted)]">{relations.length}</span>
+                    </summary>
+                    {relations.map((relation) => {
+                      const isSel = view.selected?.schema === relation.schema && view.selected.name === relation.name
+                      const Icon = relation.kind === 'table' ? Table2 : Eye
+                      return (
+                        <button key={relation.name} type="button" title={`${relation.name} · ${relation.kind}`} aria-pressed={isSel} disabled={activeBusy}
+                          onClick={() => inspect(relation, 'data')} className="btn-ghost flex w-full items-center gap-2 rounded py-1.5 pl-5 pr-1 text-left text-xs aria-pressed:bg-[var(--sel)] disabled:opacity-70">
+                          <Icon className="h-3.5 w-3.5 shrink-0 text-[var(--muted)]" aria-hidden="true" />
+                          <span className="truncate">{relation.name}</span>
+                        </button>
+                      )
+                    })}
+                  </details>
+                ))}
               </div>
-              {busy && !response && <p role="status" className="p-3 text-xs text-[var(--muted)]">Đang xử lý…</p>}
-              {!busy && !response && !error && <p className="p-3 text-xs text-[var(--muted)]">Chọn bảng để xem dữ liệu hoặc chạy câu lệnh SQL.</p>}
-              {response && <ResultGrid key={source} response={response} />}
-            </section>
-          </div>
-        </div>
-      )}
+            </aside>
+            <div className="flex min-w-0 flex-1 flex-col">
+              <section aria-label="Trình soạn SQL" className="flex h-1/3 min-h-28 shrink-0 flex-col border-b border-[var(--border)]"
+                onKeyDownCapture={(event) => {
+                  if (event.key !== 'Enter' || (!event.ctrlKey && !event.metaKey)) return
+                  event.preventDefault()
+                  event.stopPropagation()
+                  runSql()
+                }}>
+                <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] px-3 py-1.5">
+                  <h2 className="text-xs font-semibold">SQL</h2>
+                  {(view.tx === 'open' || view.tx === 'failed') && (
+                    <div role="status" className="ml-auto flex min-w-0 items-center gap-1.5 text-[11px]" data-tx-state={view.tx}>
+                      <span className={`truncate font-medium ${view.tx === 'failed' ? 'text-[var(--err)]' : 'text-[var(--warn)]'}`}>
+                        {view.tx === 'failed' ? 'Transaction lỗi' : 'Transaction đang mở'}
+                      </span>
+                      {view.tx === 'open' && (
+                        <button type="button" disabled={activeBusy} className={`${buttonClass} !py-1`} title="Lưu các thay đổi trong transaction"
+                          onClick={() => execute(active.id, 'COMMIT')}>COMMIT</button>
+                      )}
+                      <button type="button" disabled={activeBusy} className={`${buttonClass} !py-1`} title="Huỷ các thay đổi trong transaction"
+                        onClick={() => execute(active.id, 'ROLLBACK')}>ROLLBACK</button>
+                    </div>
+                  )}
+                  {activeBusy ? (
+                    <button type="button" title="Huỷ câu lệnh đang chạy trên máy chủ" className={`${buttonClass} !border-[var(--err)] !text-[var(--err)]`} onClick={stopQuery}>
+                      <Square className="h-3.5 w-3.5" aria-hidden="true" />Dừng
+                    </button>
+                  ) : (
+                    <button type="button" title="Chạy vùng chọn hoặc toàn bộ SQL (Ctrl+Enter)" className={primaryClass} disabled={!view.sql.trim()} onClick={runSql}>
+                      <Play className="h-3.5 w-3.5" aria-hidden="true" />Chạy SQL
+                    </button>
+                  )}
+                </div>
+                <div className="min-h-0 flex-1">
+                  <Editor height="100%" language="sql" theme={theme === 'light' ? 'light' : 'vs-dark'} value={view.sql}
+                    onMount={(instance, monaco) => { sqlEditor.current = instance; registerSqlCompletion(monaco) }}
+                    onChange={(value) => patchView(active.id, { sql: value ?? '' })}
+                    options={{ ariaLabel: 'Câu lệnh SQL', minimap: { enabled: false }, scrollBeyondLastLine: false, fontSize: 13, wordWrap: 'on' }} />
+                </div>
+              </section>
+              <section aria-label="Kết quả PostgreSQL" className="flex min-h-0 flex-1 flex-col">
+                <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-[var(--border)] px-3 py-1.5">
+                  <h2 className="mr-auto truncate text-xs font-semibold">{view.source}</h2>
+                  {view.selected && <>
+                    <button type="button" disabled={activeBusy} className={buttonClass} onClick={() => inspect(view.selected!, 'data')}>Dữ liệu</button>
+                    <button type="button" disabled={activeBusy} className={buttonClass} onClick={() => inspect(view.selected!, 'columns')}>Cấu trúc cột</button>
+                  </>}
+                </div>
+                {activeBusy && !view.response && <p role="status" className="p-3 text-xs text-[var(--muted)]">Đang xử lý…</p>}
+                {!activeBusy && !view.response && <p className="p-3 text-xs text-[var(--muted)]">Chọn bảng để xem dữ liệu hoặc chạy câu lệnh SQL.</p>}
+                {view.response && <ResultGrid key={`${active.id}:${view.source}`} response={view.response} statement={view.statement} />}
+              </section>
+            </div>
+          </>
+        )}
+      </div>
     </section>
   )
 }

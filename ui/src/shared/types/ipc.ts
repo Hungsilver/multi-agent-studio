@@ -112,12 +112,20 @@ export interface PtyExitPush {
 }
 
 export interface WorkspaceApi {
-  connectPostgres: (input: PostgresConnectionInput, credential?: string, replaceId?: string) => Promise<PostgresConnectionInfo>
+  connectPostgres: (input: PostgresConnectionInput, credential?: string) => Promise<PostgresConnectionInfo>
+  /** Reconnect an open connection to another database on the same server (same id). */
+  switchPostgresDatabase: (id: string, database: string) => Promise<PostgresConnectionInfo>
+  cancelPostgresQuery: (id: string) => Promise<void>
+  /** Connections the core still holds (e.g. after the UI reloaded). */
+  listPostgresConnections: () => Promise<PostgresConnectionInfo[]>
   testPostgres: (input: PostgresConnectionInput, credential?: string) => Promise<void>
   sealPostgresPassword: (input: PostgresConnectionInput, credential?: string) => Promise<string | undefined>
   revealPostgresPassword: (input: PostgresConnectionInput, credential: string) => Promise<string>
+  /** Remove a sealed password from the OS credential store. */
+  forgetPostgresPassword: (credential: string) => Promise<void>
   listPostgresDatabases: (id: string) => Promise<string[]>
-  disconnectPostgres: (id: string) => Promise<void>
+  /** Refused with TX_OPEN while a transaction is open, unless `force` (which rolls it back). */
+  disconnectPostgres: (id: string, force?: boolean) => Promise<void>
   listPostgresRelations: (id: string) => Promise<PostgresRelation[]>
   inspectPostgresRelation: (id: string, schema: string, relation: string, mode: 'data' | 'columns') => Promise<PostgresQueryResponse>
   queryPostgres: (id: string, sql: string) => Promise<PostgresQueryResponse>
