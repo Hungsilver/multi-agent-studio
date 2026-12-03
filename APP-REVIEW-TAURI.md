@@ -107,3 +107,31 @@ npm --prefix ui run build
 ```
 
 Lần smoke test ngầm trước đã qua Git mở repo tạm, xem diff, stage/unstage, Ghi chú nhanh, hiển thị form PostgreSQL và mở/hủy form thêm ứng dụng. Smoke test dùng UI v2 với lõi Rust thật. Kết quả đó không bao phủ lỗi cạnh tranh, native dialog, PostgreSQL thật, IIS, Dev Tunnel hoặc bộ cài nâng cấp.
+
+## Kết quả xử lý (Claude, 03/12/2026)
+
+Tất cả 15 mục đều đã được kiểm tra lại trên code hiện tại. Không có mục nào là báo động giả, nên cả 15 đều đã được sửa.
+
+| # | Kết luận | Cách sửa | Kiểm chứng |
+|---|---|---|---|
+| 1 | Lỗi thật | `runSql`: khi có vùng chọn thì chỉ chạy đúng vùng chọn đó. Vùng chọn chỉ có khoảng trắng thì không chạy gì. Con trỏ đứng yên (không chọn) thì chạy cả buffer như cũ | typecheck |
+| 2 | Lỗi thật | Trước khi thay phiên, `connect` thăm dò phiên cũ bằng `now() = statement_timestamp()`. Nếu phiên đang có transaction mở hoặc transaction lỗi (`25P02`) thì báo `TX_OPEN` và giữ nguyên phiên. Nếu kết nối cũ đã chết thì cho thay. Nếu kết nối đích thất bại thì phiên cũ vẫn giữ (vì `open` chạy trước khi thay) | `switch_blocked_while_transaction_open_or_failed` |
+| 3 | Lỗi thật | UI gửi kèm `rawLines` của hunk đang hiển thị. Lõi so khớp với hunk ở cùng chỉ số; nếu khác thì báo `STALE_DIFF` và không sửa gì. Áp dụng cho Stage, Unstage, Discard và chọn từng dòng | Test Rust có hunk chen phía trên. Đã bấm thử qua bridge với lõi thật: cả Discard, Stage và stage theo dòng đều bị chặn. Nút Stage Hunk trên UI stage đúng hunk |
+| 4 | Lỗi thật | `capture_root` coi lỗi của `read-tree` và `add` là lỗi. Không tạo checkpoint thì turn không có `pre_tree_hash`, và restore sẽ báo "Không có checkpoint". Repo chưa có commit vẫn được xử lý riêng như trước | `capture_fails_when_add_fails` (khóa file bằng share mode 0) |
+| 5 | Lỗi thật | `session_work_dir` kiểm tra `.git` là file `gitdir:` trỏ tới thư mục quản trị còn `HEAD`. Thư mục thường được tạo lại thì báo `WORKTREE_MISSING`. `turn_dir` kiểm tra turn đúng là của session được yêu cầu | `recreated_plain_folder_is_not_the_worktree` |
+| 6 | Lỗi thật | Xóa thường mà worktree còn file bị ignore thì báo `IGNORED_FILES` kèm vài tên file. UI hỏi xác nhận rồi mới xóa cưỡng bức. Luồng "merge xong xóa worktree" trong AI Studio cũng chuyển sang dùng hộp xác nhận này | Thêm ca `.env` bị ignore vào `isolated_worktree_merge_and_cleanup` |
+| 7 | Lỗi thật | Chỉ bật "Chuyển sang Chat" khi thư mục phiên (worktree hoặc workspace) trùng repo đang mở. Hộp conflict chỉ thu gọn sau khi gửi thành công; gửi lỗi thì vẫn mở và hiện toast | typecheck |
+| 8 | Lỗi thật | Chỉ quét tiến trình sót khi có PID record của lần chạy. Chỉ dừng tiến trình mồ côi (tiến trình cha đã mất) và bắt đầu từ lúc lần chạy đó khởi động trở về sau. Watcher có terminal cha còn sống, hoặc chạy từ trước, sẽ không bị đụng tới | `stop_sweep_spares_user_watchers` |
+| 9 | Lỗi thật | `check_real` canonicalize thư mục cha gần nhất đang tồn tại khi đích chưa có. Sửa ở helper dùng chung nên mọi caller ghi file đều được áp dụng | `junction_parent_of_new_file_is_rejected` (mklink /J) |
+| 10 | Lỗi thật | Đổi sang `simple_query_raw`: đọc kết quả theo luồng, chỉ giữ phần nằm trong ngân sách hiển thị, vẫn đọc hết luồng để giao thức không lệch | `collector_caps_result_sets` |
+| 11 | Lỗi thật | Mỗi devtunnel được đưa vào một Job Object có cờ kill-on-close, nên app thoát, crash hay quá thời gian chờ thì Windows vẫn tự tắt tunnel. `stop_all_tunnels` chặn mở tunnel mới (báo `CLOSING`) và cuối cùng terminate cả job | `no_new_tunnel_once_exit_cleanup_started` |
+| 12 | Lỗi thật | Với đường dẫn tuyệt đối viết khác cách (8.3 như `ADMINI~1`, root đi qua junction), so sánh dạng đã canonicalize của root với thư mục cha gần nhất đang tồn tại | Có thêm ca root đi qua junction trong test mục 9. `workspaces_upsert_case_insensitively` đạt |
+| 13 | Đúng một phần | Lõi luôn xác thực đầy đủ cả chứng chỉ lẫn hostname, tức là chặt hơn `require`/`verify-ca`, chứ không lỏng hơn. Vẫn giữ nhận `require` vì URL do các dịch vụ cloud cấp đều dùng mode này và chạy được. Khi xác thực TLS thất bại, app báo `TLS_VERIFY` và giải thích rõ chính sách | Chưa test được với Postgres có TLS thật |
+| 14 | Lỗi thật | Checklist dạng `1.`, `1)`, `*`, `+` giữ lại marker khi hiển thị (`1. ☐`) và khi lưu. Riêng `- [ ]` vẫn hiện thành ô vuông như trước | `ui/tests/note-editor.test.ts` (mở rồi lưu lại, giữ nguyên) |
+| 15 | Lỗi thật | Khi nhánh chậm hơn upstream mà không đọc được diff, bảng hiện "Không đọc được thay đổi upstream" thay cho "0 file đang sửa". Trường hợp diff hợp lệ có 0 file vẫn hiện "Không có file thay đổi" | typecheck |
+
+Lần chạy lại sau khi sửa:
+- `cargo test --locked --workspace --exclude app-tauri`: tất cả đều đạt.
+- `cargo build --locked -p app-tauri`: build được.
+- UI: typecheck, vitest 13/13 và build đều đạt.
+- Clippy chỉ còn các cảnh báo đã có từ trước.

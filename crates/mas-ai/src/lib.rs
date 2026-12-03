@@ -222,6 +222,9 @@ impl AiModule {
         let s = self.store().get_session(session_id, false).await?;
         let t = self.store().get_turn(turn_id).await?;
         let (Some(s), Some(t)) = (s, t) else { fail!("NOT_FOUND", "Không có checkpoint cho lượt này") };
+        if t.session_id != s.id {
+            fail!("NOT_FOUND", "Lượt này không thuộc phiên đã chọn");
+        }
         let Some(pre) = t.pre_tree_hash else { fail!("NOT_FOUND", "Không có checkpoint cho lượt này") };
         Ok((session_work_dir(&s)?.to_string_lossy().to_string(), pre))
     }

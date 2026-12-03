@@ -66,7 +66,7 @@ const NEW_TITLE: &str = "Phiên làm việc mới";
 /// longer exists must NOT fall back to the main repo (it would write there).
 pub fn session_work_dir(s: &Session) -> Result<PathBuf> {
     if let Some(w) = &s.worktree_path {
-        if !Path::new(w).exists() {
+        if !is_linked_worktree(Path::new(w)) {
             fail!(
                 "WORKTREE_MISSING",
                 "Worktree của phiên không còn tồn tại: {w}{}. Để tránh ghi nhầm vào repo gốc, thao tác đã bị dừng — hãy tạo lại worktree hoặc mở phiên mới.",
@@ -76,6 +76,17 @@ pub fn session_work_dir(s: &Session) -> Result<PathBuf> {
         return Ok(PathBuf::from(w));
     }
     Ok(PathBuf::from(&s.workspace_path))
+}
+
+/// A linked worktree has a `.git` *file* pointing at its admin dir in the main
+/// repo. A plain folder recreated at the old path does not, and git would then
+/// resolve the parent repo instead, so it must not count as the worktree.
+fn is_linked_worktree(dir: &Path) -> bool {
+    let Ok(text) = std::fs::read_to_string(dir.join(".git")) else { return false };
+    let Some(gitdir) = text.lines().next().and_then(|l| l.strip_prefix("gitdir:")).map(str::trim) else { return false };
+    let gitdir = Path::new(gitdir);
+    let gitdir = if gitdir.is_absolute() { gitdir.to_path_buf() } else { dir.join(gitdir) };
+    gitdir.join("HEAD").is_file()
 }
 
 impl Orchestrator {
@@ -663,5 +674,21 @@ mod tests {
         assert_eq!(e.code, "WORKTREE_MISSING");
         assert!(e.message.contains("ai/x"));
         assert_eq!(session_work_dir(&session(None)).unwrap(), PathBuf::from("C:/repo"));
+    }
+
+    #[test]
+    fn recreated_plain_folder_is_not_the_worktree() {
+        let d = tempfile::tempdir().unwrap();
+        let wt = d.path().join("wt");
+        std::fs::create_dir_all(&wt).unwrap();
+        let path = wt.to_string_lossy().to_string();
+        assert_eq!(session_work_dir(&session(Some(&path))).unwrap_err().code, "WORKTREE_MISSING");
+
+        let admin = d.path().join("main/.git/worktrees/wt");
+        std::fs::create_dir_all(&admin).unwrap();
+        std::fs::write(wt.join(".git"), format!("gitdir: {}\n", admin.display())).unwrap();
+        assert_eq!(session_work_dir(&session(Some(&path))).unwrap_err().code, "WORKTREE_MISSING", "admin dir pruned");
+        std::fs::write(admin.join("HEAD"), "ref: refs/heads/ai/x\n").unwrap();
+        assert_eq!(session_work_dir(&session(Some(&path))).unwrap(), wt);
     }
 }

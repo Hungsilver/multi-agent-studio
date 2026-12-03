@@ -72,6 +72,11 @@ interface ConfirmModalState {
   onConfirm: () => void | Promise<void>
 }
 
+function samePath(a: string, b: string): boolean {
+  const key = (p: string): string => p.replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase()
+  return key(a) === key(b)
+}
+
 export function GitWorkspace({
   initialDir,
   visible = true
@@ -1068,10 +1073,10 @@ export function GitWorkspace({
                     }
                   })
                 }}
-                onApplyHunk={async (filePath, staged, action, hunkIndex) => {
+                onApplyHunk={async (filePath, staged, action, hunkIndex, expectedHunk) => {
                   const execHunk = async (): Promise<void> => {
                     try {
-                      await window.workspaceApi.applyHunkPatch(repoDir, filePath, staged, action, hunkIndex)
+                      await window.workspaceApi.applyHunkPatch(repoDir, filePath, staged, action, hunkIndex, expectedHunk)
                       await refreshTabRepo(activeTab.id)
                     } catch (err) {
                       showToast(err instanceof Error ? err.message : 'Lỗi xử lý Hunk', 'err')
@@ -1092,7 +1097,7 @@ export function GitWorkspace({
                   }
                   await execHunk()
                 }}
-                onApplyLines={async (filePath, staged, action, hunkIndex, selectedLineIndices) => {
+                onApplyLines={async (filePath, staged, action, hunkIndex, selectedLineIndices, expectedHunk) => {
                   const execLines = async (): Promise<void> => {
                     try {
                       await window.workspaceApi.applyLinesPatch(
@@ -1101,7 +1106,8 @@ export function GitWorkspace({
                         staged,
                         action,
                         hunkIndex,
-                        selectedLineIndices
+                        selectedLineIndices,
+                        expectedHunk
                       )
                       await refreshTabRepo(activeTab.id)
                     } catch (err) {
@@ -1470,7 +1476,8 @@ export function GitWorkspace({
           }
           onRetryAutoCommitMain={async () => {}}
           onAskAiMerge={
-            activeSession
+            // Only hand off to a chat session working in this very repo/worktree, never another repo's session.
+            activeSession && repoDir && samePath(activeSession.worktreePath || activeSession.workspacePath, repoDir)
               ? async (prompt) => {
                   await sendPrompt({ sessionId: activeSession.id, prompt })
                   showToast('Đã gửi yêu cầu xử lý xung đột tới phiên AI Studio!', 'ok')
