@@ -63,6 +63,39 @@ Dọn dẹp:
 - Clippy sạch với `-D warnings`. Xóa dependency `sysinfo` không dùng trong `mas-proc`.
 - Chuyển `APP-REVIEW-TAURI.md` vào `docs/v2/codex-review.md`.
 
+## Đợt 3 (03/12/2026): module Database
+
+Báo lỗi từ người dùng: "không thêm được database khác". Kiểm thử trong browser pane, nối với lõi Rust thật. Database dùng một cụm PostgreSQL 18 tạm (port 55432) gồm 2 database `shop` và `crm`, một user không mật khẩu và một user có mật khẩu.
+
+Nguyên nhân tìm được:
+1. Lõi chỉ giữ một kết nối (`Option<Session>`), nên kết nối thứ hai bị từ chối với lỗi "Hãy đợi thao tác hiện tại hoàn tất". Khi đã kết nối, giao diện còn ẩn luôn danh sách nguồn và nút "+".
+2. Sau khi tải lại giao diện (gồm cả nút "Tải lại giao diện" trong màn báo lỗi), lõi vẫn giữ kết nối cũ mà giao diện không biết. Từ đó mọi lần kết nối đều bị từ chối, và chỉ khởi động lại app mới thoát được.
+
+Đã làm:
+- **Nhiều kết nối song song** (tối đa 10). Mỗi kết nối có khoá riêng, nên một câu lệnh chạy lâu chỉ chặn kết nối của nó.
+- **Liệt kê kết nối đang mở.** Giao diện tự nhận lại các kết nối sau khi tải lại.
+- **Đổi database ngay trong lõi**, giữ nguyên id kết nối. Mật khẩu chỉ nằm trong lõi, giao diện không giữ. Danh sách database luôn được tải, nên đã bỏ ô "Hiển thị tất cả database".
+- **Nút Dừng** huỷ câu lệnh đang chạy trên máy chủ (cancel token), và báo "Đã dừng câu lệnh".
+- **Chỉ báo transaction:** hiện "Transaction đang mở" / "Transaction lỗi" kèm nút COMMIT và ROLLBACK. Ngắt kết nối khi còn transaction thì hỏi xác nhận trước khi rollback.
+- **Thông báo lỗi dễ hiểu:** sai mật khẩu, database không tồn tại, hết thời gian chờ, máy chủ tắt. Trước đây chỉ hiện "db error". Khi máy chủ mất, kết nối chết được bỏ khỏi danh sách.
+- **Cột "Kết nối" luôn hiện:** gồm danh sách đang mở và đã lưu (có user@host:port, biểu tượng mật khẩu đã lưu), cùng nút "+" để thêm. Form thêm mới điền sẵn máy chủ đang dùng.
+- **Trạng thái riêng cho từng kết nối:** SQL, kết quả, bảng đang chọn và thông báo được giữ riêng khi chuyển qua lại.
+- **Mật khẩu đã lưu:** xoá hồ sơ thì xoá luôn mật khẩu trong Windows Credential Manager. Kết nối lại bằng mật khẩu đã lưu không tạo thêm mục mới.
+- **Ô SQL:** gợi ý tên bảng/view và từ khoá (Ctrl+Space). Nhãn kết quả theo câu lệnh (`SELECT`, `UPDATE`, `ROLLBACK`…). Nút "Chép" chép kết quả dạng TSV.
+
+| Kịch bản | Kết quả |
+|---|---|
+| Mở `shop` rồi thêm `crm`, chuyển qua lại, mỗi bên giữ trạng thái riêng | Đạt |
+| Tải lại giao diện khi đang có 2 kết nối | Đạt, cả 2 được nhận lại |
+| `pg_sleep(15)` trên `crm`: `shop` vẫn dùng được, bấm Dừng huỷ ngay | Đạt |
+| `BEGIN; UPDATE` → đổi database bị chặn → ngắt kết nối hỏi xác nhận → COMMIT ghi vào DB | Đạt (kiểm bằng psql) |
+| `BEGIN; SELECT 1/0` → "Transaction lỗi" → ROLLBACK | Đạt |
+| Sai mật khẩu → lưu mật khẩu → kết nối lại không cần gõ → xoá hồ sơ thì mật khẩu biến khỏi Credential Manager | Đạt |
+| Tắt Postgres khi đang kết nối, rồi kết nối lại khi máy chủ vẫn tắt, rồi bật lại | Đạt |
+| Theme sáng | Đạt |
+
+Test tự động `live_multiple_connections_switch_and_cancel` chạy trên server thật khi có biến `MAS_TEST_PG=host:port:user`.
+
 ## Chưa kiểm thử được
 - Cửa sổ native: chưa được cấp quyền điều khiển cửa sổ app. Hai tab Database và Skills sau bản sửa `freezePrototype` mới chỉ được người viết commit đó kiểm.
 - Orchestrator 3 pha, Codex (chưa cài trên máy), IIS (cần quyền admin), DevTunnel.
