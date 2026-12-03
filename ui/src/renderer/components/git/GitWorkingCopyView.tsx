@@ -58,13 +58,14 @@ interface GitWorkingCopyViewProps {
   onStageFiles: (paths: string[], stage: boolean, all?: boolean) => Promise<void>
   onDiscardFile: (change: FileChange) => Promise<void>
   onDiscardFilesBatch: (items: FileChange[]) => Promise<void>
-  onApplyHunk: (filePath: string, staged: boolean, action: HunkAction, hunkIndex: number) => Promise<void>
+  onApplyHunk: (filePath: string, staged: boolean, action: HunkAction, hunkIndex: number, expectedHunk: string[]) => Promise<void>
   onApplyLines: (
     filePath: string,
     staged: boolean,
     action: HunkAction,
     hunkIndex: number,
-    selectedLineIndices: number[]
+    selectedLineIndices: number[],
+    expectedHunk: string[]
   ) => Promise<void>
   onCommit: (message: string, opts: { amend: boolean; pushAfter: boolean }) => Promise<boolean>
   onResolveConflicts: () => void
@@ -754,7 +755,7 @@ export function GitWorkingCopyView({
                                     type="button"
                                     data-line-action="stage"
                                     onClick={() =>
-                                      void onApplyLines(selectedFile.path, false, 'stage', hunk.index, selectedInHunk)
+                                      void onApplyLines(selectedFile.path, false, 'stage', hunk.index, selectedInHunk, hunk.rawLines)
                                     }
                                     className="px-2 py-0.5 rounded text-[10.5px] font-semibold text-white cursor-pointer"
                                     style={{ backgroundColor: 'var(--ok)' }}
@@ -765,7 +766,7 @@ export function GitWorkingCopyView({
                                     type="button"
                                     data-line-action="discard"
                                     onClick={() =>
-                                      void onApplyLines(selectedFile.path, false, 'discard', hunk.index, selectedInHunk)
+                                      void onApplyLines(selectedFile.path, false, 'discard', hunk.index, selectedInHunk, hunk.rawLines)
                                     }
                                     className="px-2 py-0.5 rounded text-[10.5px] font-semibold text-white cursor-pointer"
                                     style={{ backgroundColor: 'var(--err)' }}
@@ -779,7 +780,7 @@ export function GitWorkingCopyView({
                                   type="button"
                                   data-line-action="unstage"
                                   onClick={() =>
-                                    void onApplyLines(selectedFile.path, true, 'unstage', hunk.index, selectedInHunk)
+                                    void onApplyLines(selectedFile.path, true, 'unstage', hunk.index, selectedInHunk, hunk.rawLines)
                                   }
                                   className="px-2 py-0.5 rounded text-[10.5px] font-semibold text-white cursor-pointer"
                                   style={{ backgroundColor: 'var(--warn)' }}
@@ -793,7 +794,7 @@ export function GitWorkingCopyView({
                                   <button
                                     type="button"
                                     data-hunk-action="stage"
-                                    onClick={() => void onApplyHunk(selectedFile.path, false, 'stage', hunk.index)}
+                                    onClick={() => void onApplyHunk(selectedFile.path, false, 'stage', hunk.index, hunk.rawLines)}
                                     className="px-2 py-0.5 rounded border text-[10.5px] font-semibold cursor-pointer btn-ghost"
                                     style={{ borderColor: 'var(--ok)', color: 'var(--ok)' }}
                                   >
@@ -802,7 +803,7 @@ export function GitWorkingCopyView({
                                   <button
                                     type="button"
                                     data-hunk-action="discard"
-                                    onClick={() => void onApplyHunk(selectedFile.path, false, 'discard', hunk.index)}
+                                    onClick={() => void onApplyHunk(selectedFile.path, false, 'discard', hunk.index, hunk.rawLines)}
                                     className="px-2 py-0.5 rounded border text-[10.5px] font-semibold cursor-pointer hover:bg-red-500/20"
                                     style={{ borderColor: 'var(--err)', color: 'var(--err)' }}
                                   >
@@ -813,7 +814,7 @@ export function GitWorkingCopyView({
                                 <button
                                   type="button"
                                   data-hunk-action="unstage"
-                                  onClick={() => void onApplyHunk(selectedFile.path, true, 'unstage', hunk.index)}
+                                  onClick={() => void onApplyHunk(selectedFile.path, true, 'unstage', hunk.index, hunk.rawLines)}
                                   className="px-2 py-0.5 rounded border text-[10.5px] font-semibold cursor-pointer btn-ghost"
                                   style={{ borderColor: 'var(--warn)', color: 'var(--warn)' }}
                                 >

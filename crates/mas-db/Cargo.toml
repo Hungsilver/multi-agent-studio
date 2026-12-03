@@ -13,5 +13,6 @@ tracing.workspace = true
 parking_lot.workspace = true
 uuid.workspace = true
 tokio-postgres.workspace = true
+futures.workspace = true
 native-tls = "0.2"
 postgres-native-tls = "0.5"

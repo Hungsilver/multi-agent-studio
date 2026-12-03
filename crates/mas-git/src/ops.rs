@@ -370,13 +370,22 @@ pub async fn checkout_commit(dir: &str, hash: &str) -> Result<String> {
     Ok(format!("Đã checkout detached HEAD tại {}.", &h[..7]))
 }
 
-pub async fn apply_patch(dir: &str, file: &str, staged: bool, action: HunkAction, hunk: usize, lines_sel: Option<&[usize]>) -> Result<()> {
+/// `expected` is the hunk the user was looking at (raw lines incl. header). If the
+/// file changed since, index `hunk` may point at a different hunk, so refuse.
+pub async fn apply_patch(dir: &str, file: &str, staged: bool, action: HunkAction, hunk: usize, lines_sel: Option<&[usize]>, expected: Option<&[String]>) -> Result<()> {
     if (staged && action != HunkAction::Unstage) || (!staged && action == HunkAction::Unstage) {
         fail!("INVALID_INPUT", "Hành động không khớp với trạng thái staged={staged}");
     }
     let root = require_root(dir).await?;
     let diff = file_diff(&root.to_string_lossy(), file, staged, "M").await?;
     let parsed = hunks::parse(&diff.unified_diff);
+    if let Some(exp) = expected {
+        let norm = |l: &String| l.trim_end_matches('\r').to_string();
+        let same = parsed.hunks.get(hunk).is_some_and(|h| h.raw_lines.iter().map(norm).eq(exp.iter().map(norm)));
+        if !same {
+            fail!("STALE_DIFF", "Diff của file đã thay đổi. Hãy tải lại rồi thử lại.");
+        }
+    }
     let patch = match lines_sel {
         Some(sel) => hunks::selected_lines_patch(&parsed, hunk, sel, action)?,
         None => hunks::single_hunk_patch(&parsed, hunk)?,
@@ -624,14 +633,30 @@ mod tests {
         ck(&root, &["commit", "-qm", "h"]).await.unwrap();
         let changed = body.replace("line2\n", "LINE2\n").replace("line28\n", "LINE28\n");
         write(&root, "h.txt", &changed);
-        apply_patch(&dir, "h.txt", false, HunkAction::Stage, 1, None).await.unwrap();
+        apply_patch(&dir, "h.txt", false, HunkAction::Stage, 1, None, None).await.unwrap();
         let cached = git(&root, &["diff", "--cached"]).await.stdout;
         assert!(cached.contains("+LINE28") && !cached.contains("+LINE2\n"), "{cached}");
-        apply_patch(&dir, "h.txt", true, HunkAction::Unstage, 0, None).await.unwrap();
+        apply_patch(&dir, "h.txt", true, HunkAction::Unstage, 0, None, None).await.unwrap();
         assert!(git(&root, &["diff", "--cached"]).await.stdout.is_empty());
-        assert!(apply_patch(&dir, "h.txt", true, HunkAction::Stage, 0, None).await.is_err());
-        apply_patch(&dir, "h.txt", false, HunkAction::Discard, 0, Some(&[1, 2])).await.unwrap();
+        assert!(apply_patch(&dir, "h.txt", true, HunkAction::Stage, 0, None, None).await.is_err());
+        apply_patch(&dir, "h.txt", false, HunkAction::Discard, 0, Some(&[1, 2]), None).await.unwrap();
         assert!(std::fs::read_to_string(root.join("h.txt")).unwrap().contains("line2\n"));
+
+        // Stale index: user saw one hunk (LINE28); a new hunk appears above it before they click.
+        write(&root, "h.txt", &body.replace("line28\n", "LINE28\n"));
+        let shown = hunks::parse(&file_diff(&dir, "h.txt", false, "M").await.unwrap().unified_diff).hunks[0].raw_lines.clone();
+        write(&root, "h.txt", &body.replace("line2\n", "NEW2\n").replace("line28\n", "LINE28\n"));
+        for action in [HunkAction::Discard, HunkAction::Stage] {
+            let e = apply_patch(&dir, "h.txt", false, action, 0, None, Some(&shown)).await.unwrap_err();
+            assert_eq!(e.code, "STALE_DIFF");
+        }
+        let now = std::fs::read_to_string(root.join("h.txt")).unwrap();
+        assert!(now.contains("NEW2\n") && now.contains("LINE28\n"), "nothing applied");
+        assert!(git(&root, &["diff", "--cached"]).await.stdout.is_empty());
+        let fresh = hunks::parse(&file_diff(&dir, "h.txt", false, "M").await.unwrap().unified_diff).hunks[1].raw_lines.clone();
+        apply_patch(&dir, "h.txt", false, HunkAction::Discard, 1, None, Some(&fresh)).await.unwrap();
+        let now = std::fs::read_to_string(root.join("h.txt")).unwrap();
+        assert!(now.contains("NEW2\n") && now.contains("line28\n"));
     }
 
     #[tokio::test]

@@ -149,7 +149,8 @@ fn canonical(p: &str) -> String {
 }
 
 /// Remove a registered secondary worktree. Without `force`, git refuses when
-/// there are uncommitted or untracked files, and nothing is deleted recursively.
+/// there are uncommitted or untracked files; ignored files (e.g. `.env`) it would
+/// delete silently, so those are refused here and need `force` too.
 pub async fn remove(repo: &str, wt_path: &str, delete_branch: bool, force: bool) -> Result<()> {
     let root = repo_root(repo).await.ok_or_else(|| AppError::new("NOT_A_REPO", "Không tìm thấy repository gốc để xóa Worktree."))?;
     let target = canonical(wt_path);
@@ -161,6 +162,14 @@ pub async fn remove(repo: &str, wt_path: &str, delete_branch: bool, force: bool)
         fail!("INVALID_INPUT", "Không thể xóa thư mục repository chính.");
     }
     let branch = (delete_branch && !found.branch.starts_with('(')).then(|| found.branch.clone());
+    if !force {
+        let st = ck(Path::new(&found.path), &["status", "--porcelain", "--ignored"]).await?;
+        let ignored: Vec<&str> = lines(&st).filter_map(|l| l.strip_prefix("!! ")).collect();
+        if !ignored.is_empty() {
+            let sample = ignored.iter().take(5).copied().collect::<Vec<_>>().join(", ");
+            fail!("IGNORED_FILES", "Worktree còn {} file/thư mục bị ignore ({sample}). Xóa Worktree sẽ xóa luôn chúng.", ignored.len());
+        }
+    }
     let mut args = vec!["worktree", "remove"];
     if force {
         args.push("--force");
@@ -494,7 +503,13 @@ mod tests {
         let r = prepare_and_merge(&dir, &wt.worktree_path, &wt.branch, PrepareMergeOpts::default()).await.unwrap();
         assert_eq!(r.status, "merged");
         assert!(root.join("feature.txt").exists());
-        remove(&dir, &wt.worktree_path, true, false).await.unwrap();
+        write(Path::new(&wt.worktree_path), ".gitignore", ".env\n");
+        ck(Path::new(&wt.worktree_path), &["add", ".gitignore"]).await.unwrap();
+        ck(Path::new(&wt.worktree_path), &["commit", "-qm", "ignore"]).await.unwrap();
+        write(Path::new(&wt.worktree_path), ".env", "SECRET=1\n");
+        assert_eq!(remove(&dir, &wt.worktree_path, true, false).await.unwrap_err().code, "IGNORED_FILES");
+        assert!(Path::new(&wt.worktree_path).join(".env").exists(), "ignored file kept");
+        remove(&dir, &wt.worktree_path, true, true).await.unwrap();
         assert_eq!(list(&dir).await.len(), 1);
         assert!(remove(&dir, &dir, false, false).await.is_err(), "main repo cannot be removed");
     }

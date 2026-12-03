@@ -108,7 +108,11 @@ export function AppGitPanel({ dir, name, hidden, onClose }: {
                 {incoming.renamed > 0 && <span className="text-[var(--muted)]">· {incoming.renamed} đổi tên</span>}
               </span>
             )}
-            {summary.behind > 0 && !incoming && <span className="text-[var(--err)]">0 file đang sửa</span>}
+            {summary.behind > 0 && !incoming && (
+              <span className="text-[var(--warn)]" title="Không đọc được diff giữa nhánh hiện tại và upstream; hãy Fetch lại hoặc xem trong Git Studio trước khi Pull.">
+                Không đọc được thay đổi upstream
+              </span>
+            )}
             {summary.dirtyCount === 0 && (summary.behind === 0 || incoming?.files === 0) && (
               <span className="text-[var(--ok)]">Không có file thay đổi</span>
             )}

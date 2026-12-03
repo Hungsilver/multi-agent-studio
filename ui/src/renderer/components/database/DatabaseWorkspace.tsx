@@ -348,7 +348,10 @@ export function DatabaseWorkspace({ visible }: { visible: boolean }): React.JSX.
     if (!connection) return
     const instance = sqlEditor.current
     const selection = instance?.getSelection()
-    const statement = (selection && instance?.getModel()?.getValueInRange(selection).trim()) || sql.trim()
+    // A real selection (even whitespace-only) never falls back to running the whole buffer.
+    const statement = selection && !selection.isEmpty()
+      ? (instance?.getModel()?.getValueInRange(selection) ?? '').trim()
+      : sql.trim()
     if (!statement) return
     void run(async () => {
       setSource('Kết quả SQL')

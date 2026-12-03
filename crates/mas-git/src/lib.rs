@@ -77,12 +77,14 @@ impl Module for GitModule {
         route!(r, s, "revertWorkingFile", |_s, a| status::revert_file(&a.get::<String>(0)?, &a.get::<FileChange>(1)?).await);
         route!(r, s, "applyHunkPatch", |_s, a| {
             let action = HunkAction::parse(&a.get::<String>(3)?)?;
-            ops::apply_patch(&a.get::<String>(0)?, &a.get::<String>(1)?, a.get(2)?, action, a.get(4)?, None).await
+            let expected: Option<Vec<String>> = a.opt(5)?;
+            ops::apply_patch(&a.get::<String>(0)?, &a.get::<String>(1)?, a.get(2)?, action, a.get(4)?, None, expected.as_deref()).await
         });
         route!(r, s, "applyLinesPatch", |_s, a| {
             let action = HunkAction::parse(&a.get::<String>(3)?)?;
             let sel: Vec<usize> = a.get(5)?;
-            ops::apply_patch(&a.get::<String>(0)?, &a.get::<String>(1)?, a.get(2)?, action, a.get(4)?, Some(&sel)).await
+            let expected: Option<Vec<String>> = a.opt(6)?;
+            ops::apply_patch(&a.get::<String>(0)?, &a.get::<String>(1)?, a.get(2)?, action, a.get(4)?, Some(&sel), expected.as_deref()).await
         });
 
         // History & branches
