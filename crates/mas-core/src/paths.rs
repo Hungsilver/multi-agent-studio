@@ -63,16 +63,25 @@ fn same_prefix(root: &Path, candidate: &Path) -> bool {
 }
 
 /// Join `rel` onto `root`, rejecting anything that escapes `root`
-/// (`..`, absolute paths, other drives). Symlinks are resolved when the target
-/// exists, so a link pointing outside the root is rejected too.
+/// (`..`, absolute paths, other drives). Symlinks/junctions are resolved on the
+/// target, or on its nearest existing ancestor when it does not exist yet, so a
+/// link pointing outside the root is rejected too (also for files about to be created).
 pub fn resolve_within(root: &Path, rel: &str) -> Result<PathBuf> {
     let rel_path = Path::new(rel);
     if rel_path.is_absolute() || rel_path.has_root() {
         let abs = normalize(rel_path);
-        if !same_prefix(&normalize(root), &abs) {
+        if same_prefix(&normalize(root), &abs) {
+            return check_real(root, abs, rel);
+        }
+        // Same folder spelled differently (8.3 short name `ADMINI~1`, a junctioned
+        // root): decide on the resolved forms of root and nearest existing ancestor.
+        let real_root = dunce_canon(root).map_err(|_| outside(rel))?;
+        let existing = abs.ancestors().find(|a| a.exists()).ok_or_else(|| outside(rel))?;
+        let real = dunce_canon(existing).map_err(|_| outside(rel))?;
+        if !same_prefix(&real_root, &real) {
             return Err(outside(rel));
         }
-        return check_real(root, abs, rel);
+        return Ok(abs);
     }
     let joined = normalize(&root.join(rel_path));
     if !same_prefix(&normalize(root), &joined) {
@@ -82,10 +91,11 @@ pub fn resolve_within(root: &Path, rel: &str) -> Result<PathBuf> {
 }
 
 fn check_real(root: &Path, p: PathBuf, rel: &str) -> Result<PathBuf> {
-    if let (Ok(real_root), Ok(real)) = (dunce_canon(root), dunce_canon(&p)) {
-        if !same_prefix(&real_root, &real) {
-            return Err(outside(rel));
-        }
+    let Ok(real_root) = dunce_canon(root) else { return Ok(p) };
+    let existing = p.ancestors().find(|a| a.exists()).unwrap_or(root);
+    let real = dunce_canon(existing).map_err(|_| outside(rel))?;
+    if !same_prefix(&real_root, &real) {
+        return Err(outside(rel));
     }
     Ok(p)
 }
@@ -126,6 +136,33 @@ mod tests {
         assert!(resolve_within(root, other).is_err());
         let inside_abs = root.join("a").to_string_lossy().to_string();
         assert!(resolve_within(root, &inside_abs).is_ok());
+    }
+
+    /// A junction inside the workspace pointing outside must not let a *new* file through.
+    #[cfg(windows)]
+    #[test]
+    fn junction_parent_of_new_file_is_rejected() {
+        let ws = tempfile::tempdir().unwrap();
+        let out = tempfile::tempdir().unwrap();
+        let link = ws.path().join("link");
+        let ok = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&link)
+            .arg(out.path())
+            .output()
+            .unwrap()
+            .status
+            .success();
+        assert!(ok, "mklink /J failed");
+        assert_eq!(resolve_within(ws.path(), "link/new.txt").unwrap_err().code, "PATH_OUTSIDE_WORKSPACE");
+        assert_eq!(resolve_within(ws.path(), "link/sub/deeper/new.txt").unwrap_err().code, "PATH_OUTSIDE_WORKSPACE");
+        assert!(resolve_within(ws.path(), "real/sub/new.txt").is_ok(), "new file under a normal folder");
+
+        // Root given through the junction, path given in its real spelling (like ADMINI~1 vs Administrator).
+        std::fs::create_dir_all(out.path().join("sub")).unwrap();
+        let real_new = out.path().join("sub").join("not-yet.txt").to_string_lossy().to_string();
+        assert!(resolve_within(&link, &real_new).is_ok());
+        assert!(resolve_within(&link, &ws.path().join("x.txt").to_string_lossy()).is_err());
     }
 
     #[test]

@@ -1,6 +1,21 @@
 export const taskPrefix = /^([ \t]*(?:[-+*]|\d+[.)])[ \t]+)\[([ xX])\](?=[ \t]|$)/
-const editorTask = /^([ \t]*)([☐☑])(?=[ \t]|$)/
+const editorTask = /^([ \t]*)((?:[-+*]|\d+[.)])[ \t]+)?([☐☑])(?=[ \t]|$)/
 const listPrefix = /^([ \t]*)(☐|☑|[-+*]|\d+[.)])(?:[ \t]+|$)/
+
+/** Markdown line → editor line. `- [ ]` shows as a bare box; other markers (`1.`, `*`) stay visible so they survive a save. */
+export function toEditorLine(line: string): string {
+  return line.replace(taskPrefix, (_match, prefix: string, state: string) => {
+    const box = state === ' ' ? '☐' : '☑'
+    return /^[ \t]*-[ \t]+$/.test(prefix) ? (prefix.match(/^[ \t]*/)?.[0] ?? '') + box : prefix + box
+  })
+}
+
+/** Editor line → markdown line (inverse of `toEditorLine`). */
+export function fromEditorLine(line: string): string {
+  return line.replace(editorTask, (_match, indent: string, marker: string | undefined, box: string) =>
+    `${indent}${marker ?? '- '}[${box === '☑' ? 'x' : ' '}]`
+  )
+}
 
 function appendInline(parent: HTMLElement, text: string): void {
   const pattern = /(\*{1,3})(?=\S)(.+?)(?<=\S)\1(?!\*)/g
@@ -19,9 +34,7 @@ function appendInline(parent: HTMLElement, text: string): void {
 export function loadNoteEditor(editor: HTMLDivElement, markdown: string): void {
   const lines = markdown.split('\n').map((line) => {
     const block = document.createElement('div')
-    const display = line.replace(taskPrefix, (_match, prefix: string, state: string) =>
-      (prefix.match(/^[ \t]*/)?.[0] ?? '') + (state === ' ' ? '☐' : '☑')
-    )
+    const display = toEditorLine(line)
     if (display) appendInline(block, display)
     else block.append(document.createElement('br'))
     return block
@@ -56,9 +69,7 @@ export function readNoteEditor(editor: HTMLDivElement): string {
     }
   }
   if (inline) blocks.push(inline)
-  return blocks.join('\n').split('\n').map((line) =>
-    line.replace(editorTask, (_match, indent: string, box: string) => `${indent}- [${box === '☑' ? 'x' : ' '}]`)
-  ).join('\n')
+  return blocks.join('\n').split('\n').map(fromEditorLine).join('\n')
 }
 
 function selectionRange(editor: HTMLDivElement): Range | null {

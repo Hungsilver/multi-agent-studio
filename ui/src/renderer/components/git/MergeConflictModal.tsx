@@ -329,8 +329,13 @@ export function MergeConflictModal({
       '',
       'Hãy đọc từng file đang chứa conflict markers (`<<<<<<<`, `=======`, `>>>>>>>`), hợp nhất logic của cả hai bên sao cho không mất thay đổi của bên nào, ghi lại file sạch sẽ, kiểm tra syntax/test rồi chạy `git add <file>`.'
     ].join('\n')
-    onMinimizeToBanner()
-    await onAskAiMerge(prompt)
+    try {
+      await onAskAiMerge(prompt)
+      onMinimizeToBanner()
+    } catch (err) {
+      // Keep the dialog open so the conflict is not lost from view.
+      showToast(`Không gửi được yêu cầu tới phiên AI: ${err instanceof Error ? err.message : String(err)}`, 'err')
+    }
   }
 
   if (result.status === 'merged') {

@@ -24,12 +24,13 @@ pub async fn capture_root(root: &Path) -> Result<String> {
     let idx = TempIndex::new("idx");
     let has_head = run(root, &["rev-parse", "--verify", "HEAD"], Opts::timeout(5)).await.ok();
     if has_head {
-        let _ = run(root, &["read-tree", "HEAD"], idx.env()).await;
+        checked(root, &["read-tree", "HEAD"], idx.env()).await?;
     }
     let mut add = idx.env();
     add.timeout = Some(std::time::Duration::from_secs(30));
     let pathspec = format!(":!{WORKTREE_DIR}");
-    let _ = run(root, &["add", "-A", "--", ".", &pathspec], add).await;
+    // A partial snapshot is worse than none: restoring it would silently drop local changes.
+    checked(root, &["add", "-A", "--", ".", &pathspec], add).await?;
     let mut wt = idx.env();
     wt.timeout = Some(std::time::Duration::from_secs(15));
     Ok(checked(root, &["write-tree"], wt).await?.trim().to_string())
@@ -196,5 +197,17 @@ mod tests {
         assert!(root.join("keep.txt").exists(), "unreadable checkpoint must not delete the file");
         let pre = capture(&dir).await.unwrap();
         assert!(restore_file(&dir, &pre, "../outside.txt").await.is_err());
+    }
+
+    /// A file git cannot read must fail the snapshot, not yield a tree missing that change.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn capture_fails_when_add_fails() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let (_d, root) = temp_repo().await;
+        write(&root, "a.txt", "local change\n");
+        let _lock = std::fs::OpenOptions::new().read(true).share_mode(0).open(root.join("a.txt")).unwrap();
+        assert!(capture_root(&root).await.is_err());
+        assert!(capture(&s(&root)).await.is_none());
     }
 }

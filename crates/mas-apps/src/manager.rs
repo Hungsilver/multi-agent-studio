@@ -137,6 +137,32 @@ pub fn start_tokens(cmd: &str) -> Vec<String> {
         .collect()
 }
 
+/// Processes left behind by our own run after its root was killed: in the app
+/// folder, started no earlier than that run, and orphaned (their launcher is
+/// gone). A watcher the user started from a live terminal still has a parent,
+/// and one started before the run is older than it, so neither is touched.
+fn orphan_leftovers(snap: &Snapshot, dir: &str, subs: &[String], others: &[u32], me: u32, run_started_ms: i64) -> Vec<u32> {
+    snap.by_pid
+        .values()
+        .filter(|p| p.pid > 4 && p.pid != me)
+        .filter(|p| p.start_ms == 0 || p.start_ms >= run_started_ms - 2000)
+        .filter(|p| match p.ppid.and_then(|pp| snap.get(pp)) {
+            None => true,
+            // PID reuse: a "parent" younger than the child is not its launcher.
+            Some(parent) => parent.start_ms > p.start_ms,
+        })
+        .filter(|p| !others.iter().any(|o| snap.is_descendant(p.pid, *o)))
+        .filter(|p| {
+            let (cmd, exe, name) = (p.cmd.to_lowercase(), p.exe.to_lowercase(), p.name.to_lowercase());
+            if subs.iter().any(|s| dir_boundary_match(&exe, s) || dir_boundary_match(&cmd, s)) {
+                return false;
+            }
+            (["node.exe", "cmd.exe", "dotnet.exe"].contains(&name.as_str()) && dir_boundary_match(&cmd, dir)) || dir_boundary_match(&exe, dir)
+        })
+        .map(|p| p.pid)
+        .collect()
+}
+
 fn other_sub_dirs(id: &str, dir: &str, all: &[AppConfig]) -> Vec<String> {
     all.iter()
         .filter(|x| x.id != id && !x.dir.is_empty())
@@ -197,6 +223,10 @@ pub struct Manager {
     expect_stop: Mutex<HashMap<String, Instant>>,
     restart_log: Mutex<HashMap<String, Vec<Instant>>>,
     tunnels: Arc<Mutex<HashMap<u16, Tunnel>>>,
+    /// Kill-on-close job holding every devtunnel: if the studio exits or crashes
+    /// before cleanup finishes, Windows still takes the anonymous tunnels down.
+    tunnel_job: mas_proc::JobGroup,
+    tunnels_closing: std::sync::atomic::AtomicBool,
     exits: Arc<Mutex<HashMap<String, ExitInfo>>>,
     last: Mutex<(u64, Vec<Runtime>)>,
     seq: std::sync::atomic::AtomicU64,
@@ -213,6 +243,8 @@ impl Manager {
             expect_stop: Mutex::default(),
             restart_log: Mutex::default(),
             tunnels: Arc::default(),
+            tunnel_job: mas_proc::JobGroup::new(),
+            tunnels_closing: Default::default(),
             exits: Arc::default(),
             last: Mutex::new((0, vec![])),
             seq: Default::default(),
@@ -319,7 +351,7 @@ impl Manager {
                 known: true,
                 running: mine,
                 busy: proc.is_some() && !mine,
-                busy_pid: if proc.is_some() && !mine { proc.as_ref().unwrap().pid } else { 0 },
+                busy_pid: proc.as_ref().filter(|_| !mine).map_or(0, |p| p.pid),
                 pid: if mine { proc.as_ref().unwrap().pid } else { 0 },
                 process_name: proc.as_ref().map(|p| p.short_name()).unwrap_or_default(),
                 tunnel_url,
@@ -461,7 +493,7 @@ impl Manager {
             }
         }
         if let Some(site) = &app.iis {
-            iis::invoke_admin(&[site.clone()], "start").await?;
+            iis::invoke_admin(std::slice::from_ref(site), "start").await?;
             return Ok(format!("Đã khởi động site IIS {site} (port {}).", app.port));
         }
         std::fs::create_dir_all(&self.log_dir)?;
@@ -507,7 +539,7 @@ impl Manager {
             return procs::stop_port_owner(app.app.port).await;
         }
         if let Some(site) = &app.app.iis {
-            iis::invoke_admin(&[site.clone()], "stop").await?;
+            iis::invoke_admin(std::slice::from_ref(site), "stop").await?;
             return Ok(format!("Đã dừng site IIS {site}."));
         }
         let cfg = self.catalog.read().await?;
@@ -537,7 +569,10 @@ impl Manager {
             );
         }
         let dir = clean(&app.app.dir);
-        if !dir.is_empty() && !cfg.apps.iter().any(|x| x.id != id && !x.dir.is_empty() && clean(&x.dir) == dir) {
+        // The sweep needs a recorded run to tie leftovers to; without one, anything
+        // in this folder may be the user's own watcher/build.
+        let run_started = rec.as_ref().map(|r| r.process_creation_ms.filter(|m| *m > 0).unwrap_or(r.created_at_ms)).filter(|m| *m > 0);
+        if let Some(run_started) = run_started.filter(|_| !dir.is_empty() && !cfg.apps.iter().any(|x| x.id != id && !x.dir.is_empty() && clean(&x.dir) == dir)) {
             let subs = other_sub_dirs(&id, &dir, &cfg.apps);
             let fresh = procs::snapshot_async().await;
             let others: Vec<u32> = cfg
@@ -546,22 +581,7 @@ impl Manager {
                 .filter(|o| o.id != id && o.iis.is_none())
                 .filter_map(|o| verify_pid(read_pid(&self.pid_path(&o.id)).as_ref(), &fresh, &o.dir).map(|p| p.pid))
                 .collect();
-            let me = std::process::id();
-            let lingering: Vec<u32> = fresh
-                .by_pid
-                .values()
-                .filter(|p| p.pid > 4 && p.pid != me)
-                .filter(|p| !others.iter().any(|o| fresh.is_descendant(p.pid, *o)))
-                .filter(|p| {
-                    let (cmd, exe, name) = (p.cmd.to_lowercase(), p.exe.to_lowercase(), p.name.to_lowercase());
-                    if subs.iter().any(|s| dir_boundary_match(&exe, s) || dir_boundary_match(&cmd, s)) {
-                        return false;
-                    }
-                    (["node.exe", "cmd.exe", "dotnet.exe"].contains(&name.as_str()) && dir_boundary_match(&cmd, &dir)) || dir_boundary_match(&exe, &dir)
-                })
-                .map(|p| p.pid)
-                .collect();
-            for pid in lingering {
+            for pid in orphan_leftovers(&fresh, &dir, &subs, &others, std::process::id(), run_started) {
                 let _ = procs::kill_tree(pid).await;
             }
         }
@@ -772,6 +792,9 @@ impl Manager {
         if port == 0 {
             fail!("INVALID_INPUT", "App không có port để public.");
         }
+        if self.tunnels_closing.load(std::sync::atomic::Ordering::SeqCst) {
+            fail!("CLOSING", "Ứng dụng đang thoát, không mở tunnel mới.");
+        }
         if let Some(t) = self.tunnels.lock().get(&port) {
             return Ok(match &t.url {
                 Some(u) => format!("Port {port} đang public: {u}"),
@@ -797,6 +820,9 @@ impl Manager {
         }
         let mut child = cmd.spawn().map_err(|e| AppError::new("SPAWN", format!("Không chạy được devtunnel: {e}")))?;
         let pid = child.id();
+        if !self.tunnel_job.assign(pid) {
+            tracing::warn!(port, "devtunnel not in kill-on-close job; relies on explicit stop at exit");
+        }
         self.tunnels.lock().insert(port, Tunnel { name: name.clone(), pid, url: None });
         // Watch the log for the public URL (up to 60 s).
         let me = self.clone();
@@ -854,13 +880,17 @@ impl Manager {
         Ok(format!("Đã dừng public port {port} ({}).", t.name))
     }
 
+    /// Exit path: refuse new tunnels, stop each one, then terminate the job as a
+    /// backstop for any that failed to stop.
     pub async fn stop_all_tunnels(&self) {
+        self.tunnels_closing.store(true, std::sync::atomic::Ordering::SeqCst);
         let ports: Vec<u16> = self.tunnels.lock().keys().copied().collect();
         for p in ports {
             if let Err(e) = self.stop_tunnel(p).await {
-                self.alert("crash", format!("Không thể dừng tunnel port {p}"), e.message, None, None);
+                tracing::warn!(port = p, "tunnel stop failed at exit: {}", e.message);
             }
         }
+        self.tunnel_job.terminate();
     }
 }
 
@@ -994,6 +1024,20 @@ mod tests {
             s.by_pid.insert(p.pid, p);
         }
         s
+    }
+
+    #[test]
+    fn stop_sweep_spares_user_watchers() {
+        let dir = r"d:\proj\web";
+        let cmd = r"node d:\proj\web\node_modules\vite\bin\vite.js";
+        let mut shell = proc(10, None, "pwsh.exe");
+        shell.start_ms = 500_000;
+        let mut old_orphan = proc(11, Some(999), cmd);
+        old_orphan.start_ms = 900_000; // started before our run
+        let user_watcher = proc(12, Some(10), cmd); // live parent terminal
+        let leftover = proc(13, Some(998), cmd); // our run's child, launcher killed
+        let s = snap(vec![shell, old_orphan, user_watcher, leftover]);
+        assert_eq!(orphan_leftovers(&s, dir, &[], &[], 1, 1_000_000), vec![13]);
     }
 
     #[test]

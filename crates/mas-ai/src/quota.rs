@@ -279,7 +279,7 @@ fn newest_rollouts(root: &Path, max: usize) -> Vec<PathBuf> {
             }
         }
     }
-    files.sort_by(|a, b| b.1.cmp(&a.1));
+    files.sort_by_key(|a| std::cmp::Reverse(a.1));
     files.into_iter().take(max).map(|f| f.0).collect()
 }
 
@@ -390,7 +390,8 @@ pub async fn local_stats(store: &Store) -> mas_core::Result<std::collections::Ha
     Ok(out)
 }
 
-static CACHE: Lazy<Mutex<Option<(Instant, i64, Vec<QuotaStatus>)>>> = Lazy::new(Mutex::default);
+type QuotaCache = Option<(Instant, i64, Vec<QuotaStatus>)>;
+static CACHE: Lazy<Mutex<QuotaCache>> = Lazy::new(Mutex::default);
 
 pub async fn provider_quotas(store: &Store, force: bool, cap: Option<f64>) -> mas_core::Result<Vec<QuotaStatus>> {
     let cap = cap.unwrap_or(1_000_000.0).round().max(100_000.0);
@@ -412,14 +413,47 @@ pub async fn provider_quotas(store: &Store, force: bool, cap: Option<f64>) -> ma
     })
     .await?;
     let agy = agy_quota(ags, &at, cap, &home().join(".gemini").join("antigravity-cli").join("cli.log"));
-    let out = vec![claude, codex, agy];
+    let now = Utc::now();
+    let out: Vec<QuotaStatus> = [claude, codex, agy].into_iter().map(|q| expire_past_windows(q, now)).collect();
     *CACHE.lock() = Some((Instant::now(), cap as i64, out.clone()));
     Ok(out)
+}
+
+/// A snapshot read from a CLI's session log can be days old. A window whose reset
+/// time has passed has been refilled since, so its old percentage is not shown.
+fn expire_past_windows(mut q: QuotaStatus, now: DateTime<Utc>) -> QuotaStatus {
+    let mut stale = false;
+    for w in &mut q.windows {
+        let passed = w.resets_at.as_deref().and_then(|r| DateTime::parse_from_rfc3339(r).ok()).is_some_and(|r| r.with_timezone(&Utc) <= now);
+        if passed {
+            w.used_percent = 0.0;
+            w.resets_at = None;
+            w.severity = severity(0.0);
+            stale = true;
+        }
+    }
+    if stale {
+        let msg = "Số liệu hạn mức đọc từ lần chạy CLI trước; cửa sổ đã qua mốc reset nên hiện 0%. Chạy CLI để cập nhật.";
+        q.note = Some(match q.note.take() {
+            Some(n) => format!("{n} {msg}"),
+            None => msg.into(),
+        });
+    }
+    q
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_past_their_reset_are_not_shown_as_used() {
+        let v = serde_json::json!({"primary": {"used_percent": 20.0, "window_minutes": 300, "resets_at": 1_000}, "secondary": {"used_percent": 83.0, "window_minutes": 10080, "resets_at": 4_102_444_800i64}});
+        let q = expire_past_windows(parse_codex_rate_limits(&v, LocalStats::default(), "now"), Utc::now());
+        assert_eq!((q.windows[0].used_percent, q.windows[0].resets_at.is_none()), (0.0, true));
+        assert_eq!(q.windows[1].used_percent, 83.0, "future reset untouched");
+        assert!(q.note.unwrap().contains("mốc reset"));
+    }
 
     #[test]
     fn parses_claude_payload() {

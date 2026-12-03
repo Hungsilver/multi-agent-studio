@@ -105,7 +105,8 @@ pub fn parse_application_host(xml: &str) -> Vec<Site> {
     out
 }
 
-static CACHE: Lazy<Mutex<Option<(SystemTime, Vec<Site>)>>> = Lazy::new(Mutex::default);
+type SiteCache = Option<(SystemTime, Vec<Site>)>;
+static CACHE: Lazy<Mutex<SiteCache>> = Lazy::new(Mutex::default);
 
 pub fn sites() -> Vec<Site> {
     let f = config_file();

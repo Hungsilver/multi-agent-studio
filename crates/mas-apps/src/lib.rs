@@ -168,3 +168,15 @@ impl Module for AppsModule {
         self.mgr.stop_all_tunnels().await;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn no_new_tunnel_once_exit_cleanup_started() {
+        let m = AppsModule::new(Ctx::for_tests());
+        m.mgr.stop_all_tunnels().await;
+        assert_eq!(m.mgr.start_tunnel(5173, "web".into()).await.unwrap_err().code, "CLOSING");
+    }
+}

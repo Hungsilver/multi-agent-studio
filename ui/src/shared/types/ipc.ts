@@ -214,14 +214,16 @@ export interface WorkspaceApi {
   commitChanges: (dir: string, message: string, options?: { amend?: boolean }) => Promise<string>
   getLastCommitMessage: (dir: string) => Promise<string>
   revertWorkingFile: (dir: string, change: FileChange) => Promise<void>
-  applyHunkPatch: (dir: string, filePath: string, staged: boolean, action: HunkAction, hunkIndex: number) => Promise<void>
+  /** `expectedHunk` = the displayed hunk's raw lines; the core refuses if the diff changed since. */
+  applyHunkPatch: (dir: string, filePath: string, staged: boolean, action: HunkAction, hunkIndex: number, expectedHunk: string[]) => Promise<void>
   applyLinesPatch: (
     dir: string,
     filePath: string,
     staged: boolean,
     action: HunkAction,
     hunkIndex: number,
-    selectedLineIndices: number[]
+    selectedLineIndices: number[],
+    expectedHunk: string[]
   ) => Promise<void>
   restoreTurnCheckpoint: (sessionId: string, turnId: string) => Promise<void>
   restoreFileFromTurn: (sessionId: string, turnId: string, filePath: string) => Promise<void>

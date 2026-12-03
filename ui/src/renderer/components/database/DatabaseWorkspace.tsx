@@ -207,7 +207,8 @@ function ConnectionForm({ busy, profile, onSubmit }: {
 }
 
 function ResultGrid({ response }: { response: PostgresQueryResponse }): React.JSX.Element {
-  const [index, setIndex] = useState(0)
+  // Last statement first: in `BEGIN; UPDATE …` or `SET …; SELECT …` that is the one the user wants.
+  const [index, setIndex] = useState(() => Math.max(0, response.results.length - 1))
   const item = response.results[index]
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -218,7 +219,17 @@ function ResultGrid({ response }: { response: PostgresQueryResponse }): React.JS
           </select>
         )}
         <span className="text-[var(--ok)]">{item?.command || 'Đã thực thi'}</span>
-        {item && <span>{item.columns.length ? `${item.rows.length} dòng hiển thị` : item.rowCount !== null ? `${item.rowCount} dòng ảnh hưởng` : 'Đã hoàn tất'}</span>}
+        {item && (
+          <span>
+            {item.columns.length
+              ? item.truncated && item.rowCount !== null && item.rowCount > item.rows.length
+                ? `${item.rows.length.toLocaleString('vi-VN')} / ${item.rowCount.toLocaleString('vi-VN')} dòng hiển thị`
+                : `${item.rows.length.toLocaleString('vi-VN')} dòng hiển thị`
+              : item.rowCount !== null
+                ? `${item.rowCount.toLocaleString('vi-VN')} dòng ảnh hưởng`
+                : 'Đã hoàn tất'}
+          </span>
+        )}
         <span className="text-[var(--muted)]">{response.elapsedMs.toLocaleString('vi-VN')} ms</span>
         {item?.truncated && <span className="text-[var(--warn)]">Kết quả đã rút gọn</span>}
         {response.omittedResults > 0 && <span className="text-[var(--warn)]">Còn {response.omittedResults} tập kết quả</span>}
@@ -348,7 +359,10 @@ export function DatabaseWorkspace({ visible }: { visible: boolean }): React.JSX.
     if (!connection) return
     const instance = sqlEditor.current
     const selection = instance?.getSelection()
-    const statement = (selection && instance?.getModel()?.getValueInRange(selection).trim()) || sql.trim()
+    // A real selection (even whitespace-only) never falls back to running the whole buffer.
+    const statement = selection && !selection.isEmpty()
+      ? (instance?.getModel()?.getValueInRange(selection) ?? '').trim()
+      : sql.trim()
     if (!statement) return
     void run(async () => {
       setSource('Kết quả SQL')

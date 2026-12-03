@@ -1,8 +1,8 @@
 import { useSettingsStore } from '../stores/useSettingsStore'
 
-/** Git từ chối xóa thường vì còn thay đổi chưa commit / file untracked / bị khóa. */
-function isRefusedByGit(message: string): boolean {
-  return /modified or untracked|contains modified|use --force|is dirty/i.test(message)
+/** Git từ chối xóa thường vì còn thay đổi chưa commit / file untracked / bị khóa, hoặc lõi chặn vì còn file bị ignore. */
+function isRefusedByGit(err: unknown, message: string): boolean {
+  return (err as { code?: string })?.code === 'IGNORED_FILES' || /modified or untracked|contains modified|use --force|is dirty/i.test(message)
 }
 
 /**
@@ -16,12 +16,12 @@ export async function removeWorktreeWithConfirm(repoRoot: string, worktreePath: 
     return true
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
-    if (!isRefusedByGit(message)) {
+    if (!isRefusedByGit(err, message)) {
       toast(`Không xóa được Worktree: ${message}`, 'err')
       return false
     }
     const ok = window.confirm(
-      `Git từ chối xóa Worktree vì còn thay đổi chưa commit hoặc file chưa theo dõi:\n${worktreePath}\n\n` +
+      `Không xóa thường được Worktree:\n${worktreePath}\n${message}\n\n` +
         'Xóa cưỡng bức sẽ MẤT VĨNH VIỄN các thay đổi đó (và nhánh chưa merge nếu bạn chọn xóa nhánh). Tiếp tục?'
     )
     if (!ok) return false

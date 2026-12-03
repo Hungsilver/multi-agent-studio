@@ -59,6 +59,8 @@ export type NormalizedAgentEvent =
       isError: boolean
       errorHint?: string
       permissionDenials?: number
+      /** Tokens in context on the turn's last model call; better than inputTokens, which sums all calls. */
+      contextTokens?: number
     }
   | { type: 'error'; message: string; hint?: string }
 

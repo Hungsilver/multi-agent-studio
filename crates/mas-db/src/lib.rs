@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use mas_core::{fail, route, AppError, Ctx, Module, Result, Router};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use futures::StreamExt;
 use tokio::sync::Mutex;
 use tokio_postgres::{Client, SimpleQueryMessage};
 
@@ -72,16 +73,31 @@ pub struct QueryResponse {
     pub omitted_results: usize,
 }
 
-/// Collect simple-query messages into display-safe result sets.
-pub fn collect(messages: Vec<SimpleQueryMessage>, max_rows: usize, started: Instant) -> QueryResponse {
-    let mut results: Vec<QueryResult> = Vec::new();
-    let mut cur: Option<QueryResult> = None;
-    let mut budget = MAX_CHARS;
-    let mut total = 0usize;
-    for m in messages {
+/// Folds simple-query messages into display-safe result sets one at a time, so
+/// rows past the display budget are dropped as they arrive instead of buffered.
+struct Collector {
+    results: Vec<QueryResult>,
+    cur: Option<QueryResult>,
+    budget: i64,
+    total: usize,
+    max_rows: usize,
+}
+
+impl Collector {
+    fn new(max_rows: usize) -> Self {
+        Self { results: Vec::new(), cur: None, budget: MAX_CHARS, total: 0, max_rows }
+    }
+
+    fn finish(self, started: Instant) -> QueryResponse {
+        QueryResponse { omitted_results: self.total.saturating_sub(self.results.len()), results: self.results, elapsed_ms: started.elapsed().as_millis() as u64 }
+    }
+
+    fn push(&mut self, m: SimpleQueryMessage) {
+        let Self { results, cur, budget, total, max_rows } = self;
+        let max_rows = *max_rows;
         match m {
             SimpleQueryMessage::RowDescription(cols) => {
-                cur = Some(QueryResult { command: "SELECT".into(), row_count: None, columns: cols.iter().map(|c| c.name().to_string()).collect(), rows: vec![], truncated: false });
+                *cur = Some(QueryResult { command: "SELECT".into(), row_count: None, columns: cols.iter().map(|c| c.name().to_string()).collect(), rows: vec![], truncated: false });
             }
             SimpleQueryMessage::Row(row) => {
                 let r = cur.get_or_insert_with(|| QueryResult {
@@ -91,9 +107,9 @@ pub fn collect(messages: Vec<SimpleQueryMessage>, max_rows: usize, started: Inst
                     rows: vec![],
                     truncated: false,
                 });
-                if r.rows.len() >= max_rows || budget <= 0 {
+                if r.rows.len() >= max_rows || *budget <= 0 {
                     r.truncated = true;
-                    continue;
+                    return;
                 }
                 let mut cells = Vec::with_capacity(row.len());
                 for i in 0..row.len() {
@@ -106,15 +122,15 @@ pub fn collect(messages: Vec<SimpleQueryMessage>, max_rows: usize, started: Inst
                         }
                     }));
                 }
-                budget -= cells.iter().map(|c| c.as_ref().map(|s| s.len()).unwrap_or(0) as i64 + 8).sum::<i64>();
-                if budget < 0 {
+                *budget -= cells.iter().map(|c| c.as_ref().map(|s| s.len()).unwrap_or(0) as i64 + 8).sum::<i64>();
+                if *budget < 0 {
                     r.truncated = true;
-                    continue;
+                    return;
                 }
                 r.rows.push(cells);
             }
             SimpleQueryMessage::CommandComplete(n) => {
-                total += 1;
+                *total += 1;
                 let mut r = cur.take().unwrap_or(QueryResult { command: "OK".into(), row_count: None, columns: vec![], rows: vec![], truncated: false });
                 r.row_count = Some(n);
                 if results.len() < MAX_RESULTS {
@@ -124,7 +140,25 @@ pub fn collect(messages: Vec<SimpleQueryMessage>, max_rows: usize, started: Inst
             _ => {}
         }
     }
-    QueryResponse { omitted_results: total.saturating_sub(results.len()), results, elapsed_ms: started.elapsed().as_millis() as u64 }
+}
+
+/// Whether the current session may be replaced. `probe` is `now() = statement_timestamp()`
+/// (true outside a transaction block) or the error code it failed with.
+fn switch_guard(probe: std::result::Result<bool, Option<tokio_postgres::error::SqlState>>) -> Result<()> {
+    match probe {
+        Ok(true) => Ok(()),
+        Ok(false) => fail!("TX_OPEN", "Phiên hiện tại còn transaction chưa kết thúc. Hãy COMMIT hoặc ROLLBACK trước khi chuyển database."),
+        Err(Some(code)) if code == tokio_postgres::error::SqlState::IN_FAILED_SQL_TRANSACTION => {
+            fail!("TX_OPEN", "Phiên hiện tại có transaction đang lỗi. Hãy ROLLBACK trước khi chuyển database.")
+        }
+        // Connection already gone: nothing uncommitted can survive it, replacing is safe.
+        Err(_) => Ok(()),
+    }
+}
+
+fn tls_verify_failed(err: &str) -> bool {
+    let e = err.to_lowercase();
+    ["certificate", "cert_", "untrusted", "hostname mismatch", "0x800b0109", "0x800b010f"].iter().any(|k| e.contains(k))
 }
 
 fn quote_ident(s: &str) -> String {
@@ -187,6 +221,9 @@ impl DbModule {
                         format!("Máy chủ {}:{} từ chối kết nối. Kiểm tra host, port và dịch vụ PostgreSQL.", c.host, c.port)
                     },
                 )
+            } else if c.ssl && tls_verify_failed(&s) {
+                // URL modes require/verify-ca/verify-full all map to full verification here.
+                AppError::new("TLS_VERIFY", format!("Không xác thực được chứng chỉ TLS của máy chủ: {s}. App luôn kiểm tra chứng chỉ và hostname (tương đương sslmode=verify-full); với chứng chỉ tự ký, hãy cài CA của máy chủ vào Windows hoặc tắt SSL nếu mạng tin cậy."))
             } else {
                 AppError::new("POSTGRES", s)
             }
@@ -216,6 +253,14 @@ impl DbModule {
             (None, Some(_)) => fail!("CLOSED", "Kết nối PostgreSQL đã đóng."),
             _ => {}
         }
+        if let Some(old) = &*guard {
+            // Dropping the old client would roll back uncommitted work, so probe it first.
+            let probe = match old.client.simple_query("SELECT now() = statement_timestamp()").await {
+                Ok(msgs) => Ok(msgs.iter().any(|m| matches!(m, SimpleQueryMessage::Row(r) if r.get(0) == Some("t")))),
+                Err(e) => Err(e.code().cloned()),
+            };
+            switch_guard(probe)?;
+        }
         let client = Self::open(&c).await?;
         let id = mas_core::new_id();
         *guard = Some(Session { id: id.clone(), client });
@@ -232,8 +277,15 @@ impl DbModule {
 
     async fn run_sql(client: &Client, sql: &str, max_rows: usize) -> Result<QueryResponse> {
         let started = Instant::now();
-        let msgs = client.simple_query(sql).await.map_err(|e| AppError::new("POSTGRES", e.as_db_error().map(|d| d.message().to_string()).unwrap_or_else(|| e.to_string())))?;
-        Ok(collect(msgs, max_rows, started))
+        let pg = |e: tokio_postgres::Error| AppError::new("POSTGRES", e.as_db_error().map(|d| d.message().to_string()).unwrap_or_else(|| e.to_string()));
+        let stream = client.simple_query_raw(sql).await.map_err(pg)?;
+        futures::pin_mut!(stream);
+        let mut out = Collector::new(max_rows);
+        // Drain to the end even past the budget so the connection stays in sync for the next query.
+        while let Some(m) = stream.next().await {
+            out.push(m.map_err(pg)?);
+        }
+        Ok(out.finish(started))
     }
 }
 
@@ -315,7 +367,12 @@ impl Module for DbModule {
                 _ => fail!("INVALID_INPUT", "Chế độ xem bảng không hợp lệ."),
             };
             let max = if mode == "data" { PREVIEW } else { 500 };
-            m.with(&id, async |c| DbModule::run_sql(c, &sql, max).await).await
+            let mut res = m.with(&id, async |c| DbModule::run_sql(c, &sql, max).await).await?;
+            if mode == "data" {
+                // The preview runs with LIMIT PREVIEW+1, so its count is not the table size.
+                res.results.iter_mut().for_each(|r| r.row_count = None);
+            }
+            Ok(res)
         });
         route!(r, s, "queryPostgres", |m, a| {
             let (id, sql): (String, String) = (a.get(0)?, a.get(1)?);
@@ -345,6 +402,27 @@ mod tests {
         assert!(ConnInput { user: "".into(), ..ok.clone() }.validate().is_err());
         assert_eq!(quote_ident("we\"ird"), "\"we\"\"ird\"");
         assert_eq!(quote_lit("o'k"), "'o''k'");
+    }
+
+    #[test]
+    fn switch_blocked_while_transaction_open_or_failed() {
+        use tokio_postgres::error::SqlState;
+        assert!(switch_guard(Ok(true)).is_ok(), "idle session");
+        assert_eq!(switch_guard(Ok(false)).unwrap_err().code, "TX_OPEN");
+        assert_eq!(switch_guard(Err(Some(SqlState::IN_FAILED_SQL_TRANSACTION))).unwrap_err().code, "TX_OPEN");
+        assert!(switch_guard(Err(None)).is_ok(), "dead connection");
+    }
+
+    #[test]
+    fn collector_caps_result_sets() {
+        let mut c = Collector::new(10);
+        for n in 0..(MAX_RESULTS as u64 + 5) {
+            c.push(SimpleQueryMessage::CommandComplete(n));
+        }
+        let r = c.finish(Instant::now());
+        assert_eq!(r.results.len(), MAX_RESULTS);
+        assert_eq!(r.omitted_results, 5);
+        assert_eq!(r.results[3].row_count, Some(3));
     }
 
     #[tokio::test]

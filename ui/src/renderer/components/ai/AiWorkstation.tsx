@@ -6,6 +6,7 @@ import { useAiStore, type SessionDetailData } from '../../stores/useAiStore'
 import { useGitStore } from '../../stores/useGitStore'
 import { useGovernanceStore } from '../../stores/useGovernanceStore'
 import { useSettingsStore } from '../../stores/useSettingsStore'
+import { removeWorktreeWithConfirm } from '../../lib/worktree-actions'
 import { MergeConflictModal } from '../git/MergeConflictModal'
 import { InspectorContainer } from '../inspector/InspectorContainer'
 import { ChatTimeline } from './ChatTimeline'
@@ -239,7 +240,7 @@ export function AiWorkstation(): React.JSX.Element {
   }
 
   return (
-    <div className="flex-1 flex min-h-0 overflow-hidden">
+    <div className="relative flex-1 flex min-h-0 overflow-hidden">
       <div className="flex-1 flex flex-col min-w-0 min-h-0">
         {effectivePaneIds.length === 0 || !focusedDetail ? (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-4">
@@ -532,16 +533,8 @@ export function AiWorkstation(): React.JSX.Element {
                 await deleteSession(paneSessionId)
               }
               if (worktreePath) {
-                try {
-                  await window.workspaceApi.removeWorktree(repoRoot, worktreePath, true)
-                } catch (err) {
-                  showToast(
-                    `Đã merge nhánh ${worktreeBranch}, nhưng dọn thư mục worktree gặp lock: ${
-                      err instanceof Error ? err.message : String(err)
-                    }`,
-                    'info'
-                  )
-                }
+                // Hỏi trước khi xóa cưỡng bức (file chưa commit / bị ignore như .env)
+                await removeWorktreeWithConfirm(repoRoot, worktreePath, true)
               }
             }
 

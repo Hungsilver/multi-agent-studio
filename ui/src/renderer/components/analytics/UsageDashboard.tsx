@@ -230,7 +230,7 @@ export function UsageDashboard(): React.JSX.Element {
         </section>
 
         {/* Summary Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {[
             { label: 'Tổng lượt chạy', value: String(summary?.totalTurns ?? 0), icon: Cpu },
             {
@@ -302,6 +302,9 @@ export function UsageDashboard(): React.JSX.Element {
         >
           <h2 className="text-sm font-semibold">14 ngày gần nhất</h2>
           <div className="space-y-2 text-xs">
+            {(summary?.daily ?? []).length === 0 && (
+              <div className="text-center py-6" style={{ color: 'var(--muted)' }}>Chưa có lượt chạy nào trong 14 ngày qua.</div>
+            )}
             {(summary?.daily ?? []).map((d) => {
               const total = d.inputTokens + d.outputTokens
               const pct = Math.max(4, Math.round((total / maxDailyTokens) * 100))

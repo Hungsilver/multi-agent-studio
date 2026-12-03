@@ -604,7 +604,8 @@ export function AppsWorkspace(): React.JSX.Element {
               ref={searchInputRef}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Tìm app, nhóm, port, trạng thái... (Ctrl+F)"
+              placeholder="Tìm app, nhóm, port…"
+              title="Tìm theo tên, nhóm, port hoặc trạng thái (Ctrl+F)"
               className="w-full bg-transparent outline-none text-xs"
               style={{ color: 'var(--text)' }}
             />
