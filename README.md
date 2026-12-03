@@ -53,6 +53,13 @@ $env:MAS_BRIDGE_TOKEN = 'dev'; cargo run -p mas-app --bin mas-devserver
 # mở http://localhost:1420/?bridge=ws%3A%2F%2F127.0.0.1%3A17420%2F%3Ftoken%3Ddev
 ```
 
+Bộ cài Windows (NSIS, cài theo người dùng, không cần Admin). Lần đầu Tauri tự tải công cụ NSIS về:
+
+```powershell
+cd crates\app-tauri; ..\..\ui\node_modules\.bin\tauri build --bundles nsis
+# kết quả: target\release\bundle\nsis\Multi-Agent Studio_<version>_x64-setup.exe
+```
+
 ## Kiểm thử
 
 ```powershell
@@ -66,4 +73,4 @@ Toàn bộ phiên AI, Session Memory, workspaces, danh mục Apps và cài đặ
 
 ## Chưa làm
 
-- Bộ cài `.exe` (NSIS) và luồng phát hành tự động cho v2. Hiện chỉ có file chạy trực tiếp ở `target\release\`.
+- Luồng phát hành tự động (CI build bộ cài và đăng lên GitHub Releases) cho v2.
