@@ -21,7 +21,7 @@ crates/
   mas-db       PostgreSQL (tokio-postgres), mật khẩu lưu trong keyring
   mas-app      Ghép các module thành Studio; dev bridge WebSocket; binary mas-devserver
   app-tauri    Shell mỏng: lệnh `rpc` duy nhất, push event, cửa sổ, quick note, dialog, thông báo
-ui/            React 19 + Vite + Tailwind 4 + zustand (UI v1, chạy qua lớp transport mới)
+ui/            React 19 + Vite + Tailwind 4 + zustand (chuyển từ UI v1, chạy qua lớp transport mới)
   src/core     transport.ts (Tauri invoke hoặc WebSocket), api.ts (WorkspaceApi qua RPC), window-drag.ts
 ```
 

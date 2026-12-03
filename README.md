@@ -14,7 +14,7 @@
 - **Smart Composer & Embedded ConPTY Terminal**: Hỗ trợ `@file`, `@git-diff`, `/slash` templates/skills, dán ảnh `Ctrl+V`, theo dõi context/compact, vòng đo hạn mức CLI và terminal `xterm.js` tương tác trực tiếp.
 - **Database (PostgreSQL)**: duyệt schema, xem dữ liệu bảng, chạy SQL; mật khẩu lưu trong Windows Credential Manager.
 
-> Đây là **v2**: lõi viết lại bằng Rust (`crates/`), giao diện ở `ui/`. Code Electron v1 trong `src/` chỉ còn để tham chiếu và sẽ bị xóa.
+> Đây là **v2**: lõi viết lại bằng Rust (`crates/`), giao diện ở `ui/`. Code Electron v1 đã được gỡ khỏi repo (vẫn còn trong lịch sử git, trước commit xóa v1).
 > Kiến trúc: [docs/v2/ARCHITECTURE.md](docs/v2/ARCHITECTURE.md) · Hiệu năng: [docs/v2/perf.md](docs/v2/perf.md) · Kiểm thử thủ công: [docs/v2/qa-log.md](docs/v2/qa-log.md)
 
 ---
@@ -67,4 +67,3 @@ Toàn bộ phiên AI, Session Memory, workspaces, danh mục Apps và cài đặ
 ## Chưa làm
 
 - Bộ cài `.exe` (NSIS) và luồng phát hành tự động cho v2. Hiện chỉ có file chạy trực tiếp ở `target\release\`.
-- Xóa code Electron v1 (`src/`, `electron-builder.yml`, dependency Electron ở `package.json` gốc).
