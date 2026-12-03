@@ -39,7 +39,7 @@
         "object-src": "'none'",
         "base-uri": "'self'"
       },
-      "freezePrototype": true
+      "freezePrototype": false
     }
   },
   "bundle": {
