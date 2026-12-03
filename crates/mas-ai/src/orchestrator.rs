@@ -528,6 +528,8 @@ impl Orchestrator {
             let mut st = StreamState::default();
             let mut text = String::new();
             let mut active_psid = target_psid;
+            // (duration_ms, input_tokens, output_tokens, cost_usd, is_error) from the turn's result event.
+            #[allow(clippy::type_complexity)]
             let mut meta: Option<(u64, Option<u64>, Option<u64>, Option<f64>, bool)> = None;
             let mut lines = BufReader::new(stdout).lines();
             while let Ok(Some(line)) = lines.next_line().await {

@@ -39,6 +39,8 @@ pub struct StreamState {
     pub active_tool_calls: HashMap<String, (String, String)>,
     /// Monotonic counter standing in for `Date.now()` in generated call ids.
     pub counter: u64,
+    /// Context size (prompt + reply tokens) of the most recent model call in this turn.
+    pub last_context_tokens: Option<u64>,
 }
 
 impl StreamState {

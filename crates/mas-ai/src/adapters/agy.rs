@@ -142,6 +142,7 @@ impl Adapter for Agy {
                     is_error,
                     error_hint: res.s("error").map(String::from),
                     permission_denials: None,
+                    context_tokens: None,
                 });
                 st.seen_text_delta = false;
             }

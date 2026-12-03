@@ -27,7 +27,8 @@ pub struct Events {
 pub const FLUSH_INTERVAL: Duration = Duration::from_millis(16);
 
 impl Events {
-    /// Must be called inside a Tokio runtime.
+    /// Must be called inside a Tokio runtime (so no `Default`: it would hide that).
+    #[allow(clippy::new_without_default)]
     pub fn new() -> Self {
         let (tx, rx) = mpsc::unbounded_channel();
         let sinks: Arc<RwLock<Vec<Arc<dyn PushSink>>>> = Arc::default();

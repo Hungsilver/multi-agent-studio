@@ -351,7 +351,7 @@ impl Manager {
                 known: true,
                 running: mine,
                 busy: proc.is_some() && !mine,
-                busy_pid: if proc.is_some() && !mine { proc.as_ref().unwrap().pid } else { 0 },
+                busy_pid: proc.as_ref().filter(|_| !mine).map_or(0, |p| p.pid),
                 pid: if mine { proc.as_ref().unwrap().pid } else { 0 },
                 process_name: proc.as_ref().map(|p| p.short_name()).unwrap_or_default(),
                 tunnel_url,
@@ -493,7 +493,7 @@ impl Manager {
             }
         }
         if let Some(site) = &app.iis {
-            iis::invoke_admin(&[site.clone()], "start").await?;
+            iis::invoke_admin(std::slice::from_ref(site), "start").await?;
             return Ok(format!("Đã khởi động site IIS {site} (port {}).", app.port));
         }
         std::fs::create_dir_all(&self.log_dir)?;
@@ -539,7 +539,7 @@ impl Manager {
             return procs::stop_port_owner(app.app.port).await;
         }
         if let Some(site) = &app.app.iis {
-            iis::invoke_admin(&[site.clone()], "stop").await?;
+            iis::invoke_admin(std::slice::from_ref(site), "stop").await?;
             return Ok(format!("Đã dừng site IIS {site}."));
         }
         let cfg = self.catalog.read().await?;

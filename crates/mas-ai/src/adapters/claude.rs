@@ -100,9 +100,17 @@ impl Adapter for Claude {
                 });
             }
             "assistant" => {
+                // Every API call reports its own usage; the last one is what the context holds now.
+                if let Some(u) = j.get("message").and_then(|m| m.get("usage")).filter(|u| u.is_object()) {
+                    let sum = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"].iter().map(|k| u.u(k).unwrap_or(0)).sum::<u64>();
+                    if sum > 0 {
+                        st.last_context_tokens = Some(sum);
+                    }
+                }
                 for c in content_items(&j) {
                     match c.s("type") {
-                        Some("thinking") if c.s("thinking").is_some() => ev.push(AgentEvent::thinking(c.s("thinking").unwrap())),
+                        // Redacted thinking has an empty body; it carries nothing to show.
+                        Some("thinking") if c.s("thinking").is_some_and(|t| !t.trim().is_empty()) => ev.push(AgentEvent::thinking(c.s("thinking").unwrap())),
                         Some("text") if c.s("text").is_some() => ev.push(AgentEvent::text(c.s("text").unwrap())),
                         Some("tool_use") => {
                             let name = js_string(c.get("name"), "tool");
@@ -154,6 +162,7 @@ impl Adapter for Claude {
                     is_error,
                     error_hint: hint.or_else(|| (is_error && !result_text.is_empty()).then(|| result_text.clone())),
                     permission_denials: Some(denials),
+                    context_tokens: st.last_context_tokens,
                 });
             }
             _ => {}
@@ -227,6 +236,14 @@ mod tests {
             e => panic!("{e:?}"),
         }
         assert_eq!(Claude.parse_line("plain text", &mut st), vec![AgentEvent::text("plain text\n")]);
+
+        // Context = last call's usage, not the turn total (3 calls of ~30k would read as 90k).
+        let mut st = StreamState::default();
+        for n in [30_000, 31_000, 32_000] {
+            Claude.parse_line(&format!(r#"{{"type":"assistant","message":{{"usage":{{"input_tokens":3,"cache_read_input_tokens":{n},"output_tokens":50}},"content":[]}}}}"#), &mut st);
+        }
+        let r = Claude.parse_line(r#"{"type":"result","subtype":"success","usage":{"input_tokens":9,"cache_read_input_tokens":93000,"output_tokens":150}}"#, &mut st);
+        assert!(matches!(r.last(), Some(AgentEvent::TurnComplete { input_tokens: Some(93_009), context_tokens: Some(32_053), .. })), "{r:?}");
         assert!(Claude.parse_line("{broken", &mut st).is_empty());
     }
 

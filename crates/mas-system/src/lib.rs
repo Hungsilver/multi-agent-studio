@@ -144,7 +144,7 @@ pub async fn check_update() -> UpdateInfo {
     let latest = data["tag_name"].as_str().unwrap_or("").trim().trim_start_matches(['v', 'V']).to_string();
     let release_url = data["html_url"].as_str().map(String::from).unwrap_or_else(releases_url);
     if !latest.is_empty() && compare_semver(&latest, VERSION).is_gt() {
-        let notes: String = data["body"].as_str().unwrap_or("").chars().take(600).collect();
+        let notes = release_notes_excerpt(data["body"].as_str().unwrap_or(""));
         return UpdateInfo {
             status: "update-available",
             latest_version: Some(latest.clone()),
@@ -215,9 +215,37 @@ impl Module for SystemModule {
     }
 }
 
+/// Release notes for the update panel: whole lines only (never cut mid-word),
+/// up to ~4000 characters, minus the bot attribution footer.
+fn release_notes_excerpt(body: &str) -> String {
+    let mut out = String::new();
+    for line in body.lines().filter(|l| !l.contains("Generated with [Claude Code]")) {
+        if out.chars().count() + line.chars().count() > 4000 {
+            out.push_str("\n…");
+            break;
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    out.trim().to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn release_notes_keep_whole_lines_and_drop_footer() {
+        let body = format!("**Fixes**
+- a
+{}
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)", "x".repeat(5000));
+        let n = release_notes_excerpt(&body);
+        assert!(n.starts_with("**Fixes**
+- a"));
+        assert!(n.ends_with('…') && !n.contains("Claude Code"));
+    }
 
     #[test]
     fn semver_compare() {

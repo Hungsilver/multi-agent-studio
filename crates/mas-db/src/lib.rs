@@ -367,7 +367,12 @@ impl Module for DbModule {
                 _ => fail!("INVALID_INPUT", "Chế độ xem bảng không hợp lệ."),
             };
             let max = if mode == "data" { PREVIEW } else { 500 };
-            m.with(&id, async |c| DbModule::run_sql(c, &sql, max).await).await
+            let mut res = m.with(&id, async |c| DbModule::run_sql(c, &sql, max).await).await?;
+            if mode == "data" {
+                // The preview runs with LIMIT PREVIEW+1, so its count is not the table size.
+                res.results.iter_mut().for_each(|r| r.row_count = None);
+            }
+            Ok(res)
         });
         route!(r, s, "queryPostgres", |m, a| {
             let (id, sql): (String, String) = (a.get(0)?, a.get(1)?);

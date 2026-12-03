@@ -66,6 +66,10 @@ pub enum AgentEvent {
         error_hint: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         permission_denials: Option<u32>,
+        /// Tokens in the context window on the turn's last model call (prompt + reply).
+        /// `input_tokens` sums every call of the turn, so it overstates context use.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        context_tokens: Option<u64>,
     },
     #[serde(rename = "error")]
     Error {
@@ -104,6 +108,7 @@ impl AgentEvent {
             is_error,
             error_hint: None,
             permission_denials: None,
+            context_tokens: None,
         }
     }
     pub fn is_text_delta(&self) -> bool {

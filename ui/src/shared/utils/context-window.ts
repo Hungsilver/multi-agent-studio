@@ -69,7 +69,10 @@ export function estimateSessionContextUsage(params: {
     const t = activeTurns[i]
     if (t.status === 'completed' && (t.inputTokens ?? 0) > 0) {
       lastReportedIdx = i
-      reportedTotal = (t.inputTokens ?? 0) + (t.outputTokens ?? 0)
+      // Prefer the last model call's size: inputTokens sums every call in a tool-using turn.
+      const done = [...t.events].reverse().find((e) => e.event.type === 'turn.complete')?.event
+      const ctx = done?.type === 'turn.complete' ? done.contextTokens : undefined
+      reportedTotal = ctx ?? (t.inputTokens ?? 0) + (t.outputTokens ?? 0)
       break
     }
   }

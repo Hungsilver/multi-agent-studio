@@ -24,7 +24,6 @@ import {
   Search,
   ShieldBan,
   Sparkles,
-  X,
   Zap
 } from 'lucide-react'
 import type { DiffResult, FileChange, HunkAction, RepoOperationState } from '@shared/types/git'
