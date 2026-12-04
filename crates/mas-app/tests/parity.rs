@@ -1,5 +1,5 @@
 //! Every method of the UI's `WorkspaceApi` must be served by the core router
-//! (or by the Tauri shell for window-scoped ones), so no v1 feature is lost.
+//! (or by the Tauri shell for window-scoped ones).
 
 use std::collections::BTreeSet;
 

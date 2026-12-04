@@ -123,13 +123,13 @@ export function CustomSelect<T extends string = string>({
         setOpen(false)
       }
     }
-    window.addEventListener('aict:close-selects', onOtherOpen)
-    return () => window.removeEventListener('aict:close-selects', onOtherOpen)
+    window.addEventListener('mas:close-selects', onOtherOpen)
+    return () => window.removeEventListener('mas:close-selects', onOtherOpen)
   }, [selectEventId])
 
   useEffect(() => {
     if (!open) return
-    window.dispatchEvent(new CustomEvent('aict:close-selects', { detail: selectEventId }))
+    window.dispatchEvent(new CustomEvent('mas:close-selects', { detail: selectEventId }))
     computePosition()
     setQuery('')
     const selectedIdx = Math.max(

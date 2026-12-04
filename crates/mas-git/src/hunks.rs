@@ -1,5 +1,5 @@
 //! Unified diff parsing and partial patches (hunk / selected lines), used for
-//! hunk- and line-level stage, unstage and discard. Port of v1 `diff-hunks.ts`.
+//! hunk- and line-level stage, unstage and discard.
 
 use mas_core::{fail, Result};
 use once_cell::sync::Lazy;

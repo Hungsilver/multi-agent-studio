@@ -31,8 +31,8 @@ interface SettingsState {
   removeWorkspace: (id: string) => Promise<void>
 }
 
-const AGY_CAP_STORAGE_KEY = 'aict:agy-quota-cap-5h'
-const ORCHESTRATOR_STORAGE_KEY = 'aict:orchestrator-config:v1'
+const AGY_CAP_STORAGE_KEY = 'mas:agy-quota-cap-5h'
+const ORCHESTRATOR_STORAGE_KEY = 'mas:orchestrator-config:v1'
 const DEFAULT_ORCHESTRATOR_CONFIG: OrchestratorConfig = {
   enabled: false,
   plannerProvider: 'agy',

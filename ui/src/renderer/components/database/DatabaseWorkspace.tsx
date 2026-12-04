@@ -288,7 +288,7 @@ export function DatabaseWorkspace({ visible }: { visible: boolean }): React.JSX.
     } catch (err) {
       const message = formatIpcError(err)
       setError(/no handler registered for ['"]postgres:/i.test(message)
-        ? 'Phiên Electron đang dùng bản cũ. Hãy khởi động lại Multi-Agent Studio để dùng kết nối PostgreSQL mới.'
+        ? 'Phiên ứng dụng đang dùng bản cũ. Hãy khởi động lại Multi-Agent Studio để dùng kết nối PostgreSQL mới.'
         : message)
     } finally {
       busyRef.current = false
@@ -310,7 +310,7 @@ export function DatabaseWorkspace({ visible }: { visible: boolean }): React.JSX.
   function submitConnection(request: () => ConnectionRequest, test: boolean): void {
     void run(async () => {
       if (typeof window.workspaceApi.testPostgres !== 'function') {
-        throw new Error('Phiên Electron đang dùng bản cũ. Hãy khởi động lại Multi-Agent Studio để dùng kết nối PostgreSQL mới.')
+        throw new Error('Phiên ứng dụng đang dùng bản cũ. Hãy khởi động lại Multi-Agent Studio để dùng kết nối PostgreSQL mới.')
       }
       const { input, allDatabases, save, savePassword } = request()
       const credential = profile?.credential

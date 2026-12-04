@@ -1,4 +1,4 @@
-# QA log: v2 (Rust core + Tauri)
+# QA Log — Multi-Agent Studio
 
 Kiểm thử ngày 02/12/2026 trên Windows 11, máy dev, repo thật `D:\MyProject\multi-agent-studio`.
 UI chạy trong browser pane, nối qua dev bridge vào lõi Rust thật (không dùng mock).

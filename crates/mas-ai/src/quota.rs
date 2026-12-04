@@ -1,6 +1,6 @@
-//! Provider quota / rate-limit status. Port of v1 `quota-service.ts`:
-//! Claude via its OAuth usage endpoint (the user's own login), Codex from the
-//! newest rollout logs, AGY estimated from local token counts.
+//! Provider quota / rate-limit status: Claude via its OAuth usage endpoint
+//! (the user's own login), Codex from the newest rollout logs, AGY estimated
+//! from local token counts.
 
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};

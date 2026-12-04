@@ -11,7 +11,7 @@ use crate::checkpoint::{changed_between, tree_file};
 use crate::runner::{checked, ck, git, lines, repo_root, require_root, safe_path, Opts};
 use crate::types::*;
 
-const WORKTREE_DIR: &str = ".ai-coding-worktrees";
+const WORKTREE_DIR: &str = ".mas-worktrees";
 
 static NUMSTAT: Lazy<Regex> = Lazy::new(|| Regex::new(r"^(\d+|-)\t(\d+|-)\t(.+)$").unwrap());
 static ST1: Lazy<Regex> = Lazy::new(|| Regex::new(r"^1 (\S)(\S) (?:\S+ ){6}(.+)$").unwrap());
@@ -339,7 +339,7 @@ mod tests {
                    2 R. N... 100644 100644 100644 abc def R100 b.txt\ta.txt\n\
                    u UU N... 100644 100644 100644 100644 a b c conflict.txt\n\
                    ? notes.md\n\
-                   ? .ai-coding-worktrees/x/y\n";
+                   ? .mas-worktrees/x/y\n";
         let mut un = HashMap::new();
         un.insert("README.md".to_string(), (2, 1));
         let v = parse_porcelain_v2(out, &un, &HashMap::new());

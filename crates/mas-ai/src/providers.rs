@@ -20,7 +20,7 @@ impl ProviderId {
             Self::Agy => "agy",
         }
     }
-    /// Unknown values map to `agy`, as v1 did.
+    /// Unknown values fall back to `agy`.
     pub fn parse_lenient(s: &str) -> Self {
         match s.to_lowercase().as_str() {
             "claude" => Self::Claude,

@@ -1,6 +1,6 @@
 //! Locating AI CLIs and inspecting them (version, default model, model list).
-//! Port of v1 `cli-locator.ts`: prefers direct executables over `.ps1`/`.cmd`
-//! shims, and runs Codex as `node.exe codex.js` so fnm aliases keep working.
+//! Prefers direct executables over `.ps1`/`.cmd` shims, and runs Codex as
+//! `node.exe codex.js` so fnm aliases keep working.
 
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};

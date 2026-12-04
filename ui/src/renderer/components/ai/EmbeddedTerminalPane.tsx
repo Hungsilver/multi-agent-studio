@@ -34,81 +34,127 @@ export function XTermInstance({ ptyId }: { ptyId: string }): React.JSX.Element {
   })
 
   useEffect(() => {
+    const term = terminalRef.current
+    if (!term) return
+    const palette = THEMES[themeName] ?? THEMES.dark
+    term.options.theme = {
+      background: palette.bg,
+      foreground: palette.text,
+      cursor: palette.text,
+      selectionBackground: palette.sel
+    }
+  }, [themeName])
+
+  useEffect(() => {
     const el = containerRef.current
     if (!el) return
-    const palette = THEMES[themeName] ?? THEMES.dark
-    const term = new XTerm({
-      cursorBlink: true,
-      fontFamily: 'Consolas, "Cascadia Mono", monospace',
-      fontSize: 13,
-      theme: {
-        background: palette.bg,
-        foreground: palette.text,
-        cursor: palette.text,
-        selectionBackground: palette.sel
-      }
-    })
-    const fitAddon = new FitAddon()
-    term.loadAddon(fitAddon)
-    term.loadAddon(new WebLinksAddon())
-    term.open(el)
-    terminalRef.current = term
-    setHasSelection(false)
-    const selectionListener = term.onSelectionChange(() => setHasSelection(term.hasSelection()))
-    term.attachCustomKeyEventHandler((event) => {
-      const copyKey = (event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'c'
-      if (!copyKey || (!event.shiftKey && !term.hasSelection())) return true
-      if (event.type === 'keydown') {
-        event.preventDefault()
-        if (!event.repeat) void copyTerminalText(term.getSelection())
-      }
-      return false
-    })
-    fitAddon.fit()
-    window.workspaceApi.resizePty(ptyId, term.cols, term.rows)
 
-    const initialBuf = useTerminalStore.getState().tabs.find((t) => t.id === ptyId)?.buffer ?? ''
-    if (initialBuf) {
-      term.write(initialBuf)
-    }
+    let disposed = false
+    let openRafId: number | null = null
+    let fitRafId: number | null = null
+    let term: XTerm | null = null
+    let fitAddon: FitAddon | null = null
+    let ro: ResizeObserver | null = null
+    let disp: { dispose(): void } | null = null
+    let selectionListener: { dispose(): void } | null = null
+    let unsubData: (() => void) | null = null
+    let unsubExit: (() => void) | null = null
 
-    // Subscribe directly to PTY stream so buffer truncation never breaks rendering
-    const unsubData = window.workspaceApi.onPtyData((p) => {
-      if (p.ptyId === ptyId) {
-        term.write(p.data)
-      }
-    })
-
-    const unsubExit = window.workspaceApi.onPtyExit((p) => {
-      if (p.ptyId === ptyId) {
-        term.write(`\r\n\x1b[90m[Tiến trình đã thoát với mã ${p.exitCode}]\x1b[0m\r\n`)
-      }
-    })
-
-    const disp = term.onData((data) => {
-      window.workspaceApi.writePty(ptyId, data)
-    })
-
-    const ro = new ResizeObserver(() => {
+    const safeFit = (): void => {
+      if (disposed || !term || !fitAddon || el.clientWidth === 0 || el.clientHeight === 0) return
       try {
         fitAddon.fit()
         window.workspaceApi.resizePty(ptyId, term.cols, term.rows)
       } catch {
-        // ignore
+        // ignore layout races during mount/unmount
       }
+    }
+
+    openRafId = window.requestAnimationFrame(() => {
+      openRafId = null
+      if (disposed) return
+
+      const initialTheme = useSettingsStore.getState().settings.theme
+      const palette = THEMES[initialTheme] ?? THEMES.dark
+      const instance = new XTerm({
+        cursorBlink: true,
+        fontFamily: 'Consolas, "Cascadia Mono", monospace',
+        fontSize: 13,
+        theme: {
+          background: palette.bg,
+          foreground: palette.text,
+          cursor: palette.text,
+          selectionBackground: palette.sel
+        }
+      })
+      const fit = new FitAddon()
+      instance.loadAddon(fit)
+      instance.loadAddon(new WebLinksAddon())
+      instance.open(el)
+
+      term = instance
+      fitAddon = fit
+      terminalRef.current = instance
+      setHasSelection(false)
+
+      selectionListener = instance.onSelectionChange(() => setHasSelection(instance.hasSelection()))
+      instance.attachCustomKeyEventHandler((event) => {
+        const copyKey = (event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'c'
+        if (!copyKey || (!event.shiftKey && !instance.hasSelection())) return true
+        if (event.type === 'keydown') {
+          event.preventDefault()
+          if (!event.repeat) void copyTerminalText(instance.getSelection())
+        }
+        return false
+      })
+      safeFit()
+
+      const initialBuf = useTerminalStore.getState().tabs.find((t) => t.id === ptyId)?.buffer ?? ''
+      if (initialBuf) {
+        instance.write(initialBuf)
+      }
+
+      // Subscribe directly to PTY stream so buffer truncation never breaks rendering
+      unsubData = window.workspaceApi.onPtyData((p) => {
+        if (!disposed && p.ptyId === ptyId) {
+          instance.write(p.data)
+        }
+      })
+
+      unsubExit = window.workspaceApi.onPtyExit((p) => {
+        if (!disposed && p.ptyId === ptyId) {
+          instance.write(`\r\n\x1b[90m[Tiến trình đã thoát với mã ${p.exitCode}]\x1b[0m\r\n`)
+        }
+      })
+
+      disp = instance.onData((data) => {
+        window.workspaceApi.writePty(ptyId, data)
+      })
+
+      ro = new ResizeObserver(() => {
+        if (disposed) return
+        if (fitRafId !== null) window.cancelAnimationFrame(fitRafId)
+        fitRafId = window.requestAnimationFrame(() => {
+          fitRafId = null
+          safeFit()
+        })
+      })
+      ro.observe(el)
     })
-    ro.observe(el)
 
     return () => {
-      ro.disconnect()
-      disp.dispose()
-      selectionListener.dispose()
-      unsubData()
-      unsubExit()
+      disposed = true
+      if (openRafId !== null) window.cancelAnimationFrame(openRafId)
+      if (fitRafId !== null) window.cancelAnimationFrame(fitRafId)
+      ro?.disconnect()
+      disp?.dispose()
+      selectionListener?.dispose()
+      unsubData?.()
+      unsubExit?.()
       terminalRef.current = null
-      term.dispose()
+      term?.dispose()
     }
-  }, [ptyId, themeName])
+  }, [ptyId])
 
   return (
     <div className="flex h-full min-h-0 flex-col">

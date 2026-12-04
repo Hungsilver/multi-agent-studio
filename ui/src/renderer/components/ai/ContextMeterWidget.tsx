@@ -120,13 +120,13 @@ export function ContextMeterWidget({
     document.addEventListener('keydown', onKey)
     window.addEventListener('resize', updatePos)
     window.addEventListener('scroll', updatePos, true)
-    window.addEventListener('aict:close-selects', onCloseOthers)
+    window.addEventListener('mas:close-selects', onCloseOthers)
     return () => {
       document.removeEventListener('mousedown', onDown)
       document.removeEventListener('keydown', onKey)
       window.removeEventListener('resize', updatePos)
       window.removeEventListener('scroll', updatePos, true)
-      window.removeEventListener('aict:close-selects', onCloseOthers)
+      window.removeEventListener('mas:close-selects', onCloseOthers)
     }
   }, [popoverOpen, computeFloatingPos])
 
@@ -166,7 +166,7 @@ export function ContextMeterWidget({
         }}
         onClick={() => {
           if (!popoverOpen) {
-            window.dispatchEvent(new CustomEvent('aict:close-selects'))
+            window.dispatchEvent(new CustomEvent('mas:close-selects'))
             setHovered(false)
             setPopoverOpen(true)
           } else {

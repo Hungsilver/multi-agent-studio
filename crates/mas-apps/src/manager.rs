@@ -1,6 +1,5 @@
 //! Runtime side of Apps Studio: which catalog app owns which process/port,
 //! start/stop, ordered start, crash detection + auto-restart, logs, tunnels.
-//! Port of v1 `apps-manager.ts`.
 
 use std::collections::{HashMap, HashSet};
 use std::io::{Read, Seek, SeekFrom};

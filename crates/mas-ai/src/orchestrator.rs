@@ -1,7 +1,6 @@
 //! Runs AI turns: checkpoint → handoff prompt → spawn CLI → stream events →
-//! checkpoint → persist. Also the Planner → Executor → Reviewer pipeline.
-//! Port of v1 `orchestrator.ts`, with CLI processes kept in a job object and
-//! events persisted in batches.
+//! checkpoint → persist. Also the Planner → Executor → Reviewer pipeline, with
+//! CLI processes kept in a job object and events persisted in batches.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};

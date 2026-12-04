@@ -63,7 +63,7 @@ export function OrchestratorWidget(): React.JSX.Element {
 
   useEffect(() => {
     if (!open) return
-    window.dispatchEvent(new CustomEvent('aict:close-selects', { detail: 'orchestrator-popover' }))
+    window.dispatchEvent(new CustomEvent('mas:close-selects', { detail: 'orchestrator-popover' }))
     updatePos()
 
     const onDown = (e: MouseEvent): void => {
@@ -90,13 +90,13 @@ export function OrchestratorWidget(): React.JSX.Element {
     document.addEventListener('keydown', onKey)
     window.addEventListener('resize', updatePos)
     window.addEventListener('scroll', updatePos, true)
-    window.addEventListener('aict:close-selects', onOther)
+    window.addEventListener('mas:close-selects', onOther)
     return () => {
       document.removeEventListener('mousedown', onDown)
       document.removeEventListener('keydown', onKey)
       window.removeEventListener('resize', updatePos)
       window.removeEventListener('scroll', updatePos, true)
-      window.removeEventListener('aict:close-selects', onOther)
+      window.removeEventListener('mas:close-selects', onOther)
     }
   }, [open, updatePos])
 

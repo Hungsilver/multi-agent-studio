@@ -19,7 +19,7 @@ export const DEFAULT_GIT_LAYOUT: GitLayoutState = {
   historyFilesWidth: 320
 }
 
-const STORAGE_KEY = 'aict:git-layout:v1'
+const STORAGE_KEY = 'mas:git-layout:v1'
 
 const clamp = (v: unknown, lo: number, hi: number, d: number): number => {
   const n = typeof v === 'number' && Number.isFinite(v) ? v : d

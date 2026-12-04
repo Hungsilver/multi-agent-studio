@@ -151,13 +151,13 @@ export function QuotaRingWidget({ activeProvider, turns }: QuotaRingWidgetProps)
     document.addEventListener('keydown', onKey)
     window.addEventListener('resize', updatePos)
     window.addEventListener('scroll', updatePos, true)
-    window.addEventListener('aict:close-selects', onCloseOthers)
+    window.addEventListener('mas:close-selects', onCloseOthers)
     return () => {
       document.removeEventListener('mousedown', onDown)
       document.removeEventListener('keydown', onKey)
       window.removeEventListener('resize', updatePos)
       window.removeEventListener('scroll', updatePos, true)
-      window.removeEventListener('aict:close-selects', onCloseOthers)
+      window.removeEventListener('mas:close-selects', onCloseOthers)
     }
   }, [popoverOpen, computeFloatingPos])
 
@@ -183,7 +183,7 @@ export function QuotaRingWidget({ activeProvider, turns }: QuotaRingWidgetProps)
         }}
         onClick={() => {
           if (!popoverOpen) {
-            window.dispatchEvent(new CustomEvent('aict:close-selects'))
+            window.dispatchEvent(new CustomEvent('mas:close-selects'))
             setSelectedProvider(activeProvider)
             setHovered(false)
             setPopoverOpen(true)

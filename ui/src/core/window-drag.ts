@@ -1,7 +1,6 @@
 /**
- * Frameless window dragging for Tauri. Keeps the existing `.app-drag` /
- * `.app-no-drag` classes from the Electron build working: press on a drag
- * area moves the window, double-click toggles maximize.
+ * Frameless window dragging for Tauri. Uses `.app-drag` / `.app-no-drag`
+ * classes: pressing on a drag area moves the window, double-click toggles maximize.
  */
 const INTERACTIVE = '.app-no-drag, button, input, textarea, select, a, [role="button"], [contenteditable="true"]'
 

@@ -1,6 +1,5 @@
-//! Governance module: skills, rule files, MCP servers and prompt templates.
-//! Port of v1 `governance-service.ts`, with writes restricted to known
-//! skill/rule locations instead of any path the UI sends.
+//! Governance module: skills, rule files, MCP servers and prompt templates,
+//! with writes restricted to known skill/rule locations.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

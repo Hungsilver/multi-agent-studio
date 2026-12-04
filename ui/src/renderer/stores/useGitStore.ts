@@ -136,9 +136,9 @@ export function createEmptyGitTabState(): GitTabState {
   }
 }
 
-const GIT_TABS_STORAGE_KEY = 'aict:git-tabs:v1'
-const GIT_AI_STORAGE_KEY = 'aict:git-ai-config:v1'
-const GIT_RECENT_MSGS_KEY = 'aict:git-recent-commit-msgs:v1'
+const GIT_TABS_STORAGE_KEY = 'mas:git-tabs:v1'
+const GIT_AI_STORAGE_KEY = 'mas:git-ai-config:v1'
+const GIT_RECENT_MSGS_KEY = 'mas:git-recent-commit-msgs:v1'
 
 function loadPersistedGitTabs(): { tabs: GitTabDescriptor[]; activeTabId: string | null } {
   if (typeof window === 'undefined' || !window.localStorage) {

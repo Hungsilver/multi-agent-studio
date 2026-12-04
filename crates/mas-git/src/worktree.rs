@@ -8,7 +8,7 @@ use mas_core::{fail, AppError, Result};
 use crate::runner::{checked, ck, git, lines, repo_root, run, safe_path, Opts};
 use crate::types::*;
 
-pub const WORKTREE_DIR: &str = ".ai-coding-worktrees";
+pub const WORKTREE_DIR: &str = ".mas-worktrees";
 
 fn ensure_exclude_rule(root: &Path) {
     let p = root.join(".git").join("info").join("exclude");
@@ -199,7 +199,7 @@ pub async fn merge_branch(repo: &str, branch: &str) -> Result<String> {
     Ok(if r.stdout.trim().is_empty() { format!("Đã merge nhánh {branch} vào nhánh hiện tại") } else { r.stdout.trim().to_string() })
 }
 
-/// Number of conflict markers (`<<<<<<<`, `|||||||`, `=======`, `>>>>>>>`), as v1.
+/// Number of conflict markers (`<<<<<<<`, `|||||||`, `=======`, `>>>>>>>`).
 pub fn count_markers(content: &str) -> u32 {
     let mut n = 0;
     let mut inside = false;
@@ -483,7 +483,7 @@ mod tests {
 
     #[test]
     fn parses_worktree_porcelain() {
-        let out = "worktree C:/r\nHEAD abc\nbranch refs/heads/main\n\nworktree C:/r/.ai-coding-worktrees/x\nHEAD def\nbranch refs/heads/ai/x\nlocked\n\n";
+        let out = "worktree C:/r\nHEAD abc\nbranch refs/heads/main\n\nworktree C:/r/.mas-worktrees/x\nHEAD def\nbranch refs/heads/ai/x\nlocked\n\n";
         let v = parse_worktree_list(out);
         assert_eq!(v.len(), 2);
         assert!(v[0].is_main && !v[1].is_main);

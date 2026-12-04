@@ -1,4 +1,4 @@
-//! Database module (PostgreSQL). Port of v1 `postgres-workspace.ts`.
+//! Database module (PostgreSQL).
 //!
 //! Saved passwords live in the OS credential store; the UI only keeps an
 //! opaque `kr:<id>` handle bound to host/port/user/ssl.

@@ -1,5 +1,4 @@
-//! Dev-app catalog. Stored as one JSON document in SQLite (atomic updates, no
-//! "corrupt file silently resets the catalog" failure mode of v1's apps.json).
+//! Dev-app catalog stored as an atomic JSON document inside SQLite.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -376,7 +375,7 @@ impl CatalogStore {
             })
             .collect();
         let payload = serde_json::json!({
-            "format": "multi-agent-studio-apps", "version": "2.0.0", "exportedAt": now_iso(),
+            "format": "multi-agent-studio-apps", "version": "1.0.0", "exportedAt": now_iso(),
             "scanRoots": c.scan_roots, "scanRanges": c.scan_ranges, "apps": apps, "profiles": c.profiles
         });
         std::fs::write(path, serde_json::to_string_pretty(&payload)?)?;

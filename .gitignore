@@ -1,11 +1,8 @@
 node_modules/
-out/
-dist/
-release/
-.vite/
+target/
+ui/dist/
 *.log
+.mas-worktrees/
 .ai-coding-worktrees/
 graphify-out/
 .env*
-target/
-ui/dist/

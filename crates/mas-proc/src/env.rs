@@ -4,7 +4,7 @@
 //! not see tools installed after login, and fnm "multishell" dirs are
 //! transient). We rebuild PATH from the registry plus well-known install dirs,
 //! so `node`, `npm`, `claude`, `codex`, `agy`, `dotnet` resolve like they do in
-//! a fresh terminal. Ported from the v1 `env-resolver.ts`.
+//! a fresh terminal.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};

@@ -1,4 +1,4 @@
-//! Normalized agent events, identical on the wire to v1 `NormalizedAgentEvent`.
+//! Normalized agent events shared across all AI CLI adapters and the UI.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
