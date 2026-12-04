@@ -17,7 +17,7 @@ import {
   Wrench
 } from 'lucide-react'
 import { PROVIDERS } from '@shared/constants/providers'
-import type { AiTurn, ProviderId, ToolCategory } from '@shared/types/ai'
+import type { AiTurn, ProviderId, QuestionItem, ToolCategory } from '@shared/types/ai'
 import appAvatar from '../../assets/app-avatar.png'
 import { useAiStore } from '../../stores/useAiStore'
 import { useGitStore } from '../../stores/useGitStore'
@@ -25,6 +25,8 @@ import { useSettingsStore } from '../../stores/useSettingsStore'
 import { useWorkspaceTabsStore } from '../../stores/useWorkspaceTabsStore'
 import { MessageMarkdown } from './MessageMarkdown'
 import { PlanReviewCard } from './PlanReviewCard'
+import { QuestionOptionsCard } from './QuestionOptionsCard'
+import { parseQuestionsFromMarkdown } from './question-parser'
 import { ToolActivityGroup, type ToolActivityItem } from './ToolActivityGroup'
 
 type RenderBlock =
@@ -35,6 +37,7 @@ type RenderBlock =
   | { kind: 'orchestrator'; phase: string; provider: ProviderId; model?: string; summary: string }
   | { kind: 'compacted'; trigger: 'manual' | 'auto'; compactedTurnsCount: number; beforeTokens: number; afterTokens: number; thresholdPercent?: number }
   | { kind: 'plan'; title: string; markdown: string; executorProvider?: ProviderId; executorModel?: string }
+  | { kind: 'question'; questions: QuestionItem[] }
   | { kind: 'error'; message: string; hint?: string }
   | { kind: 'complete'; durationMs: number; inputTokens?: number; outputTokens?: number; costUsd?: number; isError: boolean; hint?: string }
 
@@ -130,6 +133,12 @@ function buildTurnBlocks(turn: AiTurn): RenderBlock[] {
           markdown: e.markdown,
           executorProvider: e.executorProvider,
           executorModel: e.executorModel
+        })
+        break
+      case 'question.asked':
+        blocks.push({
+          kind: 'question',
+          questions: e.questions
         })
         break
       case 'error':
@@ -291,6 +300,13 @@ export function ChatTimeline({ sessionId, compact = false, onFocusPane }: ChatTi
     })
   }
 
+  const handleSubmitQuestionAnswer = async (answerText: string): Promise<void> => {
+    await sendPrompt({
+      sessionId: session.id,
+      prompt: answerText
+    })
+  }
+
   const handleCopyReply = (turn: AiTurn): void => {
     const txt = getTurnPlainText(turn)
     if (!txt) return
@@ -368,6 +384,12 @@ export function ChatTimeline({ sessionId, compact = false, onFocusPane }: ChatTi
           const hasText = Boolean(getTurnPlainText(turn))
           const isTurnComplete = blocks.some((b) => b.kind === 'complete')
           const isTurnRunning = turn.status === 'running' && session.status === 'running' && !isTurnComplete
+          const isLatestTurn = idx === shown.length - 1
+          const hasPlanOrQuestion = blocks.some((b) => b.kind === 'plan' || b.kind === 'question')
+          const inferredQuestions =
+            isLatestTurn && isTurnComplete && !isTurnRunning && !hasPlanOrQuestion
+              ? parseQuestionsFromMarkdown(getTurnPlainText(turn))
+              : []
           return (
             <div
               key={turn.id}
@@ -582,6 +604,16 @@ export function ChatTimeline({ sessionId, compact = false, onFocusPane }: ChatTi
                       />
                     )
                   }
+                  if (blk.kind === 'question') {
+                    return (
+                      <QuestionOptionsCard
+                        key={i}
+                        questions={blk.questions}
+                        disabled={session.status === 'running'}
+                        onSubmitAnswer={(ans) => void handleSubmitQuestionAnswer(ans)}
+                      />
+                    )
+                  }
                   if (blk.kind === 'error') {
                     return (
                       <div
@@ -610,7 +642,15 @@ export function ChatTimeline({ sessionId, compact = false, onFocusPane }: ChatTi
                     const cost = blk.costUsd ? `$${blk.costUsd.toFixed(4)}` : null
                     const stats = [sec, tok, cost].filter(Boolean).join(' · ')
                     return (
-                      <div key={i} className="space-y-1 pt-1">
+                      <div key={i} className="space-y-2">
+                        {inferredQuestions.length > 0 && (
+                          <QuestionOptionsCard
+                            questions={inferredQuestions}
+                            disabled={session.status === 'running'}
+                            onSubmitAnswer={(ans) => void handleSubmitQuestionAnswer(ans)}
+                          />
+                        )}
+                        <div className="space-y-1 pt-1">
                         <div className="flex items-center gap-1.5 text-[11px]" style={{ color: blk.isError ? 'var(--err)' : 'var(--muted)' }}>
                           <CheckCircle2 className="w-3.5 h-3.5" style={{ color: blk.isError ? 'var(--err)' : 'var(--ok)' }} />
                           <span>{blk.isError ? 'Kết thúc với lỗi' : 'Hoàn thành'}</span>
@@ -621,6 +661,7 @@ export function ChatTimeline({ sessionId, compact = false, onFocusPane }: ChatTi
                             {blk.hint}
                           </div>
                         )}
+                        </div>
                       </div>
                     )
                   }

@@ -4,6 +4,25 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct QuestionOption {
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct QuestionItem {
+    pub question: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub header: Option<String>,
+    pub options: Vec<QuestionOption>,
+    #[serde(default)]
+    pub multi_select: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "type")]
 pub enum AgentEvent {
     #[serde(rename = "session.init", rename_all = "camelCase")]
@@ -30,6 +49,10 @@ pub enum AgentEvent {
         executor_provider: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         executor_model: Option<String>,
+    },
+    #[serde(rename = "question.asked", rename_all = "camelCase")]
+    QuestionAsked {
+        questions: Vec<QuestionItem>,
     },
     #[serde(rename = "handoff", rename_all = "camelCase")]
     Handoff { from_provider: String, to_provider: String, synced_turns_count: u32, summary: String },

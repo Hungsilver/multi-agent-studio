@@ -304,7 +304,36 @@ export function AppsWorkspace(): React.JSX.Element {
     [apps, selectedIds]
   )
 
+  const selectedKnownApps = useMemo(() => selectedApps.filter((a) => a.known), [selectedApps])
+
+  const noPortKnownApps = useMemo(
+    () => apps.filter((a) => a.known && (!a.port || a.port <= 0)),
+    [apps]
+  )
+
   const runningCount = useMemo(() => apps.filter((a) => a.running).length, [apps])
+
+  const confirmAndRemoveKnownApps = useCallback(
+    async (known: DevAppRuntime[], targetDesc: string): Promise<void> => {
+      const running = known.filter((a) => a.running)
+      const msg = `Gỡ ${targetDesc} khỏi danh mục (không xóa code)?`
+      if (!window.confirm(running.length > 0 ? `${msg}\n\nCó ${running.length} app đang chạy sẽ bị dừng.` : msg)) {
+        return
+      }
+      try {
+        const ids = known.map((a) => a.id)
+        const res = await window.workspaceApi.removeDevApps(ids, running.length > 0)
+        await loadConfig()
+        await refreshApps()
+        const removedSet = new Set(ids)
+        setSelection(useAppsStore.getState().selectedIds.filter((id) => !removedSet.has(id)))
+        showToast(res.message, 'ok')
+      } catch (err) {
+        showToast(formatIpcError(err), 'err')
+      }
+    },
+    [showToast, loadConfig, refreshApps, setSelection]
+  )
 
   const handleRemoveSelected = useCallback(
     async (targets = selectedApps): Promise<void> => {
@@ -313,26 +342,19 @@ export function AppsWorkspace(): React.JSX.Element {
         showToast('Chỉ gỡ được app trong danh mục (app "Khác" tự mất khi dừng).', 'info')
         return
       }
-      const running = known.filter((a) => a.running)
-      const msg = `Gỡ ${known.length} ứng dụng khỏi danh mục (không xóa code)?`
-      if (!window.confirm(running.length > 0 ? `${msg}\n\nCó ${running.length} app đang chạy sẽ bị dừng.` : msg)) {
-        return
-      }
-      try {
-        const res = await window.workspaceApi.removeDevApps(
-          known.map((a) => a.id),
-          running.length > 0
-        )
-        await loadConfig()
-        await refreshApps()
-        setSelection([])
-        showToast(res.message, 'ok')
-      } catch (err) {
-        showToast(formatIpcError(err), 'err')
-      }
+      const desc = known.length === 1 ? `"${known[0].name}"` : `${known.length} ứng dụng`
+      await confirmAndRemoveKnownApps(known, desc)
     },
-    [selectedApps, showToast, loadConfig, refreshApps, setSelection]
+    [selectedApps, showToast, confirmAndRemoveKnownApps]
   )
+
+  const handleRemoveNoPortApps = useCallback(async (): Promise<void> => {
+    if (noPortKnownApps.length === 0) {
+      showToast('Không có ứng dụng nào thiếu port trong danh mục.', 'info')
+      return
+    }
+    await confirmAndRemoveKnownApps(noPortKnownApps, `${noPortKnownApps.length} ứng dụng không có port`)
+  }, [noPortKnownApps, showToast, confirmAndRemoveKnownApps])
 
   // Keyboard shortcuts (Ctrl+F, Ctrl+A, F5, Delete)
   useEffect(() => {
@@ -688,6 +710,32 @@ export function AppsWorkspace(): React.JSX.Element {
             <span className="hidden lg:inline">Restart{selectedApps.length > 1 ? ` (${selectedApps.length})` : ''}</span>
           </button>
 
+          <button
+            type="button"
+            data-apps-delete-btn="true"
+            disabled={batchBusy || selectedKnownApps.length === 0}
+            onClick={() => void handleRemoveSelected(selectedKnownApps)}
+            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border btn-ghost cursor-pointer disabled:opacity-45"
+            style={{ borderColor: 'var(--border)', color: 'var(--err)' }}
+            title="Xóa các ứng dụng đã chọn khỏi danh mục (Delete)"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>Xóa{selectedKnownApps.length > 1 ? ` (${selectedKnownApps.length})` : ''}</span>
+          </button>
+
+          <button
+            type="button"
+            data-apps-delete-no-port-btn="true"
+            disabled={batchBusy || noPortKnownApps.length === 0}
+            onClick={() => void handleRemoveNoPortApps()}
+            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border btn-ghost cursor-pointer disabled:opacity-45"
+            style={{ borderColor: 'var(--border)', color: 'var(--warn)' }}
+            title="Xóa toàn bộ ứng dụng chưa gán port (port = 0) khỏi danh mục"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>Xóa không port{noPortKnownApps.length > 0 ? ` (${noPortKnownApps.length})` : ''}</span>
+          </button>
+
           {/* Profiles Menu */}
           <div className="relative">
             <button
@@ -775,7 +823,7 @@ export function AppsWorkspace(): React.JSX.Element {
               {showStats && thSort('cpu', 'CPU', 'w-20')}
               {showStats && thSort('ram', 'RAM', 'w-20')}
               {showStats && thSort('health', 'Phản hồi', 'w-28')}
-              <th className="py-2 px-2.5 w-36 text-right">Thao tác</th>
+              <th className="py-2 px-2.5 w-40 text-right">Thao tác</th>
             </tr>
           </thead>
           <tbody>
@@ -939,15 +987,28 @@ export function AppsWorkspace(): React.JSX.Element {
                         </button>
                       )}
                       {app.known && (
-                        <button
-                          type="button"
-                          onClick={() => void openLog(app.id)}
-                          className="p-1 rounded border btn-ghost cursor-pointer"
-                          style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}
-                          title="Xem Log"
-                        >
-                          <FileText className="w-3 h-3" />
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => void openLog(app.id)}
+                            className="p-1 rounded border btn-ghost cursor-pointer"
+                            style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}
+                            title="Xem Log"
+                          >
+                            <FileText className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            data-app-delete-btn="true"
+                            disabled={batchBusy}
+                            onClick={() => void handleRemoveSelected([app])}
+                            className="p-1 rounded border btn-ghost cursor-pointer disabled:opacity-45"
+                            style={{ borderColor: 'var(--border)', color: 'var(--err)' }}
+                            title="Xóa ứng dụng khỏi danh mục"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </>
                       )}
                     </div>
                   </td>

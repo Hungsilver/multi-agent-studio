@@ -1,6 +1,6 @@
 use serde_json::Value;
 
-use super::{classify_tool, json_or_text, last_lines, summarize_input, Adapter, BuildInput, CommandSpec, ProcessError, StreamState};
+use super::{classify_tool, extract_questions_from_tool_input, json_or_text, last_lines, summarize_input, Adapter, BuildInput, CommandSpec, ProcessError, StreamState};
 use crate::events::{js_string, take, AgentEvent, JsonExt};
 use crate::providers::ProviderId;
 
@@ -75,6 +75,14 @@ impl Adapter for Agy {
                 let state = su.s("state").unwrap_or("");
                 let delta = su.s("text_delta").filter(|t| !t.is_empty());
                 if step_type == "agent_response" {
+                    if let Some(u) = su.get("usage").filter(|u| u.is_object()) {
+                        let tot = u.u("total_tokens").filter(|&t| t > 0).unwrap_or_else(|| {
+                            ["input_tokens", "cache_read_tokens", "output_tokens"].iter().map(|k| u.u(k).unwrap_or(0)).sum()
+                        });
+                        if tot > 0 {
+                            st.last_context_tokens = Some(tot);
+                        }
+                    }
                     if let Some(t) = delta {
                         if state == "ACTIVE" {
                             st.seen_text_delta = true;
@@ -102,15 +110,19 @@ impl Adapter for Agy {
                     if !st.active_tool_calls.contains_key(&call_id) {
                         let cat = classify_tool(&name);
                         st.active_tool_calls.insert(call_id.clone(), (name.clone(), cat.into()));
+                        let maybe_questions = extract_questions_from_tool_input(&name, &params);
                         ev.push(AgentEvent::tool_start(call_id.clone(), name, cat, summarize_input(&params, None), params));
+                        if let Some(questions) = maybe_questions {
+                            ev.push(AgentEvent::QuestionAsked { questions });
+                        }
                     }
-                    if state == "DONE" {
+                    if matches!(state, "DONE" | "ERROR") {
                         let err = info.get("error").filter(|e| !e.is_null());
                         let output = match err {
                             Some(e) if e.s("message").is_some() => e.s("message").unwrap().to_string(),
                             _ => info.s("output").unwrap_or("").to_string(),
                         };
-                        ev.push(AgentEvent::tool_result(call_id, err.is_none(), take(&output, 2000)));
+                        ev.push(AgentEvent::tool_result(call_id, state != "ERROR" && err.is_none(), take(&output, 2000)));
                         if let Some(subs) = su.pointer("/subagent_info/subagents").and_then(Value::as_array) {
                             for sub in subs {
                                 let cid = format!("agy-sub-{}", js_string(sub.get("conversation_id"), &idx));
@@ -128,10 +140,25 @@ impl Adapter for Agy {
                 }
                 let is_error = res.s("status").unwrap_or("SUCCESS") != "SUCCESS";
                 let usage = res.get("usage").cloned().unwrap_or(Value::Null);
-                if !st.seen_text_delta {
-                    if let Some(r) = res.s("response").filter(|r| !r.is_empty()) {
-                        ev.push(AgentEvent::text(r));
-                    }
+                let denied_names: Vec<String> = res
+                    .a("denied_actions")
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|item| item.s("display_name").or_else(|| item.s("action")).map(|s| s.trim().to_string()))
+                            .filter(|s| !s.is_empty())
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let denials = denied_names.len() as u32;
+                let resp = res.s("response").unwrap_or("");
+                if !st.seen_text_delta && !resp.is_empty() {
+                    ev.push(AgentEvent::text(resp));
+                }
+                if denials > 0 && !st.seen_text_delta && resp.trim().is_empty() {
+                    ev.push(AgentEvent::Error {
+                        message: format!("Antigravity CLI tạm dừng vì bị chặn quyền: {}.", denied_names.join(", ")),
+                        hint: Some("Chuyển quyền sang \"Tự động toàn quyền\" để cho phép chạy lệnh terminal, hoặc bật allow-rule trong cấu hình agy.".into()),
+                    });
                 }
                 ev.push(AgentEvent::TurnComplete {
                     duration_ms: res.f("duration_seconds").map(|s| (s * 1000.0).round() as u64).unwrap_or(0),
@@ -141,10 +168,11 @@ impl Adapter for Agy {
                     cost_usd: None,
                     is_error,
                     error_hint: res.s("error").map(String::from),
-                    permission_denials: None,
-                    context_tokens: None,
+                    permission_denials: (denials > 0).then_some(denials),
+                    context_tokens: st.last_context_tokens,
                 });
                 st.seen_text_delta = false;
+                st.last_context_tokens = None;
             }
             _ => {}
         }
@@ -189,5 +217,27 @@ mod tests {
         assert_eq!(t1.len(), 1);
         let t2 = Agy.parse_line(r#"{"event":"step_update","step_update":{"step_type":"tool","state":"DONE","step_index":2,"tool_info":{"name":"run_command","output":"ok"}}}"#, &mut st);
         assert_eq!(t2, vec![AgentEvent::tool_result("agy-step-2-run_command", true, "ok")]);
+    }
+
+    #[test]
+    fn tool_error_and_denied_actions_emit_events() {
+        let mut st = StreamState::default();
+        let start = Agy.parse_line(
+            r#"{"event":"step_update","step_update":{"step_type":"tool","state":"ACTIVE","step_index":3,"tool_info":{"name":"run_command","parameters":{"CommandLine":"npm test"}}}}"#,
+            &mut st,
+        );
+        assert_eq!(start.len(), 1);
+        let err = Agy.parse_line(
+            r#"{"event":"step_update","step_update":{"step_type":"tool","state":"ERROR","step_index":3,"tool_info":{"name":"run_command","error":{"type":"TOOL_ERROR","message":"permission denied"}}}}"#,
+            &mut st,
+        );
+        assert_eq!(err, vec![AgentEvent::tool_result("agy-step-3-run_command", false, "permission denied")]);
+        let res = Agy.parse_line(
+            r#"{"event":"result","result":{"status":"SUCCESS","response":"","duration_seconds":2.0,"denied_actions":[{"action":"command","display_name":"Bash"}]}}"#,
+            &mut st,
+        );
+        assert_eq!(res.len(), 2);
+        assert!(matches!(&res[0], AgentEvent::Error { message, hint: Some(_) } if message.contains("Bash")));
+        assert!(matches!(&res[1], AgentEvent::TurnComplete { permission_denials: Some(1), .. }));
     }
 }

@@ -14,6 +14,18 @@ export interface AiAttachment {
   content?: string
 }
 
+export interface QuestionOption {
+  label: string
+  description?: string
+}
+
+export interface QuestionItem {
+  question: string
+  header?: string
+  options: QuestionOption[]
+  multiSelect?: boolean
+}
+
 export type NormalizedAgentEvent =
   | { type: 'session.init'; providerSessionId: string; model?: string; tools?: string[] }
   | { type: 'thinking.delta'; text: string }
@@ -33,6 +45,7 @@ export type NormalizedAgentEvent =
       output: string
     }
   | { type: 'plan.proposed'; title: string; markdown: string; executorProvider?: ProviderId; executorModel?: string }
+  | { type: 'question.asked'; questions: QuestionItem[] }
   | { type: 'handoff'; fromProvider: ProviderId; toProvider: ProviderId; syncedTurnsCount: number; summary: string }
   | {
       type: 'orchestrator.phase'

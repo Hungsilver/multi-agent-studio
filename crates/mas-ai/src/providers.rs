@@ -62,7 +62,7 @@ impl ProviderId {
                 "gemini-4-carbon-high",
                 "gemini-pro-orchestrator-neon",
                 "gemini-pro-orchestrator",
-                "gemini-3.8-flash-high",
+                "gemini-4-carbon-medium",
                 "claude-opus-5-5-high",
                 "claude-sonnet-5-5-high",
             ],
