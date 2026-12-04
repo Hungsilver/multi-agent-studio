@@ -3,7 +3,7 @@
 
 use crate::error::{AppError, Result};
 
-const SERVICE: &str = "MultiAgentStudio2";
+const SERVICE: &str = "MultiAgentStudio";
 
 #[derive(Clone, Default)]
 pub struct Secrets {

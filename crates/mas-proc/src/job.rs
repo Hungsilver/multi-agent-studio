@@ -1,6 +1,6 @@
 //! Windows Job Objects: processes assigned to a [`JobGroup`] (and everything
 //! they spawn) are killed when the group is dropped or the app exits, even on
-//! a crash. Replaces v1's best-effort `taskkill /T /F`.
+//! a crash instead of relying only on best-effort `taskkill /T /F`.
 
 use std::process::Command;
 

@@ -1,6 +1,6 @@
 //! AI-assisted Git: commit messages, atomic commit plans, conflict resolution.
-//! Port of v1 `git-ai-service.ts`. The CLI runs in read-only (plan) mode and
-//! only returns text; all file and git writes happen here, under our control.
+//! The CLI runs in read-only (plan) mode and only returns text; all file and
+//! git writes happen here, under our control.
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;

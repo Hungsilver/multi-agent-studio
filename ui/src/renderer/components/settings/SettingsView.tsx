@@ -102,7 +102,7 @@ export function SettingsView(): React.JSX.Element {
                   </span>
                 </div>
                 <div style={{ color: 'var(--muted)' }}>
-                  Dữ liệu phiên AI &amp; cấu hình trong <code className="font-mono">%APPDATA%\MultiAgentStudio2</code> được giữ nguyên khi cập nhật.
+                  Dữ liệu phiên AI &amp; cấu hình trong <code className="font-mono">%APPDATA%\MultiAgentStudio</code> được giữ nguyên khi cập nhật.
                 </div>
               </div>
             </div>

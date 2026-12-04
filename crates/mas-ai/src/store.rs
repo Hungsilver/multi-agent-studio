@@ -1,8 +1,7 @@
 //! Persistence for sessions, turns, events, memory and provider sync state.
 //!
-//! Compared to v1: indexes and foreign keys (cascade deletes), one query for
-//! the session list, and stream events written in batches (see
-//! [`EventWriter`]) instead of one statement per token.
+//! Uses indexes and foreign keys (cascade deletes), a single query for the
+//! session list, and batched stream event writes (see [`EventWriter`]).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;

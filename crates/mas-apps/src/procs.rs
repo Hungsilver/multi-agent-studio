@@ -1,5 +1,4 @@
-//! Process and port inspection. v1 shelled out to PowerShell CIM (~1 s per
-//! call); here `sysinfo` reads the process table in-process.
+//! Process and port inspection using in-process `sysinfo` enumeration.
 
 use std::collections::HashMap;
 use std::sync::Arc;

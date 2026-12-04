@@ -11,11 +11,11 @@ use serde::Serialize;
 
 pub const MAX_READ_BYTES: u64 = 2 * 1024 * 1024;
 
-/// Hidden from the explorer, like v1.
+/// Hidden from the file explorer.
 const IGNORED_ENTRIES: &[&str] =
-    &["node_modules", ".git", ".ai-coding-worktrees", "dist", "out", "release", ".vite", ".next", "bin", "obj"];
+    &["node_modules", ".git", ".mas-worktrees", "dist", "out", "release", ".vite", ".next", "bin", "obj"];
 const SEARCH_SKIP_DIRS: &[&str] =
-    &["node_modules", ".git", "dist", "build", "out", ".next", "bin", "obj", ".ai-coding-worktrees", "target"];
+    &["node_modules", ".git", "dist", "build", "out", ".next", "bin", "obj", ".mas-worktrees", "target"];
 const EXTERNAL_PREVIEW_EXTS: &[&str] = &[
     "md", "markdown", "mdx", "txt", "log", "html", "htm", "svg", "json", "yml", "yaml", "toml", "xml", "csv", "ts",
     "tsx", "js", "jsx", "css", "scss", "py", "go", "rs", "java", "cs", "sh", "ps1", "sql",

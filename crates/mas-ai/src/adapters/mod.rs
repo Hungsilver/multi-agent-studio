@@ -71,7 +71,7 @@ pub fn adapter(p: ProviderId) -> &'static dyn Adapter {
     }
 }
 
-/// Non-JSON output lines become text, as in v1.
+/// Non-JSON output lines are emitted as plain text events.
 pub(crate) fn json_or_text(line: &str) -> Result<Value, Vec<AgentEvent>> {
     let t = line.trim();
     if t.is_empty() {

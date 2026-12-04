@@ -140,13 +140,13 @@ export function InspectorContainer({ workDir, onRequestWorktreeMerge }: Inspecto
         setAddMenuOpen(false)
       }
     }
-    window.addEventListener('aict:close-selects', onOtherSelect)
-    return () => window.removeEventListener('aict:close-selects', onOtherSelect)
+    window.addEventListener('mas:close-selects', onOtherSelect)
+    return () => window.removeEventListener('mas:close-selects', onOtherSelect)
   }, [])
 
   useEffect(() => {
     if (!addMenuOpen) return
-    window.dispatchEvent(new CustomEvent('aict:close-selects', { detail: 'inspector-add-menu' }))
+    window.dispatchEvent(new CustomEvent('mas:close-selects', { detail: 'inspector-add-menu' }))
     computeAddPos()
 
     const onDown = (e: MouseEvent): void => {

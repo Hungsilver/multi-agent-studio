@@ -1,5 +1,5 @@
 //! Session memory, cross-provider handoff prompts, compaction and context-window
-//! estimates. Port of v1 `context-memory.ts` + `context-window.ts`.
+//! estimates.
 
 use std::collections::BTreeSet;
 

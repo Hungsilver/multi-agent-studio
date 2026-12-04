@@ -1,4 +1,4 @@
-# QA log: v2 (Rust core + Tauri)
+# QA Log — Multi-Agent Studio
 
 Kiểm thử ngày 02/12/2026 trên Windows 11, máy dev, repo thật `D:\MyProject\multi-agent-studio`.
 UI chạy trong browser pane, nối qua dev bridge vào lõi Rust thật (không dùng mock).
@@ -32,7 +32,7 @@ UI chạy trong browser pane, nối qua dev bridge vào lõi Rust thật (không
 5. Dev bridge mất kết nối thì UI thử lại mỗi 1s và spam console. Đã đổi sang backoff 0,5s → 10s.
 6. Bundle khởi động 5,77MB. Workspace, Monaco và Shiki giờ lazy-load, bundle còn 1,03MB (gzip 282KB).
 
-## Đợt 2 (03/12/2026, v2.0.1 + nhánh `fix/monaco-freeze-prototype`)
+## Đợt 2 (03/12/2026, nhánh `fix/monaco-freeze-prototype`)
 
 Kiểm thử trong browser pane ở cửa sổ hẹp (~760px), nối với lõi Rust thật. Database dùng một cụm PostgreSQL 18 tạm (port 55432, 200.000 dòng), không đụng server thật trên máy.
 
@@ -41,7 +41,7 @@ Kiểm thử trong browser pane ở cửa sổ hẹp (~760px), nối với lõi 
 | AI Studio | Phiên Claude haiku: hỏi ở chế độ Plan, rồi sửa `calc.py` ở chế độ Cho sửa file, rồi Hoàn tác lượt | Đạt. File được sửa và khôi phục đúng |
 | Database | Kết nối, xem bảng, `SELECT` 200.000 dòng (269ms, hiện 500), `BEGIN` rồi đổi database bị chặn, `ROLLBACK` rồi đổi được | Đạt |
 | Database | Đọc kết quả theo luồng, không còn nạp hết vào RAM | Đạt |
-| Cài đặt | Kiểm tra cập nhật thấy v2.0.1 trên GitHub | Đạt |
+| Cài đặt | Kiểm tra cập nhật từ GitHub Releases | Đạt |
 | Skills | Rules, MCP Servers, Slash Templates | Đạt sau khi sửa lỗi 6 |
 | Thống kê | Hạn mức Claude, Codex, AGY | Đạt sau khi sửa lỗi 3 |
 
@@ -54,14 +54,14 @@ Lỗi tìm được và đã sửa:
 6. MCP: bảng `[mcp_servers.x.env]` trong `~/.codex/config.toml` bị hiện thành một server riêng. Giờ đọc đúng `args` và `enabled`, hỗ trợ tên có dấu chấm.
 7. Cửa sổ hẹp: Inspector ép khung chat còn khoảng 140px. Giờ Inspector nổi đè lên chat, và tự đóng một lần khi cửa sổ vừa bị thu hẹp.
 8. "Hoàn tác lượt" và hoàn tác từng file chạy ngay mà không hỏi. Đã thêm xác nhận.
-9. Cài đặt: ghi chú phát hành hiện markdown thô và bị cắt giữa chữ. Thư mục dữ liệu ghi sai tên (`MultiAgentStudio` thay vì `MultiAgentStudio2`).
+9. Cài đặt: ghi chú phát hành hiện markdown thô và bị cắt giữa chữ.
 10. Database: không thấy tổng số dòng khi kết quả bị rút gọn. Nhiều câu lệnh thì mở tập kết quả đầu (`BEGIN`) thay vì tập cuối.
 11. Nhỏ: thẻ Plan bị cắt chữ, chữ gợi ý ô tìm Apps bị cắt, thẻ "14 ngày" không có trạng thái rỗng.
 
 Dọn dẹp:
 - Xóa component `WorkspaceTabBar` không ai dùng, cùng các biến thừa. Bật `noUnusedLocals` và `noUnusedParameters`.
 - Clippy sạch với `-D warnings`. Xóa dependency `sysinfo` không dùng trong `mas-proc`.
-- Chuyển `APP-REVIEW-TAURI.md` vào `docs/v2/codex-review.md`.
+- Dọn bỏ tài liệu review cũ khỏi repo.
 
 ## Đợt 3 (03/12/2026): module Database
 

@@ -416,7 +416,7 @@ mod tests {
         let n = layout(out);
         assert_eq!(n.len(), 4);
         assert!(n[0].is_merge);
-        // Same algorithm as v1: R stays in the lane B opened, A joins it.
+        // R stays in the lane B opened while A joins it.
         assert_eq!((n[0].col, n[1].col, n[2].col, n[3].col), (0, 1, 0, 1));
         assert!(n[2].segments.iter().any(|s| s.kind == 2 && s.from_col == 0 && s.to_col == 1));
         assert_eq!(n[0].lanes, 2);

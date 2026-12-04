@@ -43,7 +43,7 @@ function ModuleLoading(): React.JSX.Element {
 }
 
 // Công cụ gỡ lỗi / kiểm thử E2E: lộ store ra window để script kiểm thử và DevTools truy cập
-;(window as unknown as { __aict?: unknown }).__aict = { useAiStore, useAppsStore, useGitStore, useSettingsStore, useWorkspaceTabsStore }
+;(window as unknown as { __mas?: unknown }).__mas = { useAiStore, useAppsStore, useGitStore, useSettingsStore, useWorkspaceTabsStore }
 
 interface ErrorBoundaryState {
   error: Error | null

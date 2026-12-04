@@ -8,7 +8,7 @@ use mas_core::{fail, AppError, Result};
 
 use crate::runner::{checked, git, lines, repo_root, run, safe_path, Opts, TempIndex};
 
-const WORKTREE_DIR: &str = ".ai-coding-worktrees";
+const WORKTREE_DIR: &str = ".mas-worktrees";
 
 pub fn is_tree_hash(h: &str) -> bool {
     h.len() == 40 && h.chars().all(|c| c.is_ascii_hexdigit())

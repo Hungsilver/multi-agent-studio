@@ -104,7 +104,7 @@ const SINGLETON_INSPECTOR_KINDS = new Set<InspectorPanelKind>([
   'skills'
 ])
 
-const STORAGE_KEY = 'aict:workspace-tabs:v1'
+const STORAGE_KEY = 'mas:workspace-tabs:v1'
 
 function makeUid(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`

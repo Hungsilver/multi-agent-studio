@@ -109,13 +109,13 @@ export function SessionHeader({
         setSplitMenuOpen(false)
       }
     }
-    window.addEventListener('aict:close-selects', onOtherSelect)
-    return () => window.removeEventListener('aict:close-selects', onOtherSelect)
+    window.addEventListener('mas:close-selects', onOtherSelect)
+    return () => window.removeEventListener('mas:close-selects', onOtherSelect)
   }, [switcherEventId, splitEventId])
 
   useEffect(() => {
     if (!providerMenuOpen) return
-    window.dispatchEvent(new CustomEvent('aict:close-selects', { detail: switcherEventId }))
+    window.dispatchEvent(new CustomEvent('mas:close-selects', { detail: switcherEventId }))
     computeMenuPosition()
 
     const onDocDown = (e: MouseEvent): void => {
@@ -144,7 +144,7 @@ export function SessionHeader({
 
   useEffect(() => {
     if (!splitMenuOpen) return
-    window.dispatchEvent(new CustomEvent('aict:close-selects', { detail: splitEventId }))
+    window.dispatchEvent(new CustomEvent('mas:close-selects', { detail: splitEventId }))
     computeSplitPosition()
 
     const onDocDown = (e: MouseEvent): void => {
@@ -391,7 +391,7 @@ export function SessionHeader({
             )}
         </div>
 
-        {/* Import V1 Claude Transcript shortcut if empty */}
+        {/* Import Claude Transcript shortcut if empty */}
         {session.provider === 'claude' && session.providerSessionId && turns.length === 0 && (
           <button
             type="button"

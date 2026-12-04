@@ -39,8 +39,8 @@ export interface SessionCustomTask {
   createdAt: string
 }
 
-const TASKS_STORAGE_KEY = 'aict:session-tasks:v1'
-const SPLIT_STORAGE_KEY = 'aict:split-panes:v1'
+const TASKS_STORAGE_KEY = 'mas:session-tasks:v1'
+const SPLIT_STORAGE_KEY = 'mas:split-panes:v1'
 
 interface PersistedSplitPanes {
   paneSessionIds: string[]

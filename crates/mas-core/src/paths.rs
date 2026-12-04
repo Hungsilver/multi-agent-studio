@@ -11,11 +11,11 @@ pub struct Paths {
 }
 
 impl Paths {
-    /// `%APPDATA%\MultiAgentStudio2`, or `MAS_DATA_DIR` when set.
+    /// `%APPDATA%\MultiAgentStudio`, or `MAS_DATA_DIR` when set.
     pub fn resolve() -> Self {
         let data_dir = std::env::var_os("MAS_DATA_DIR")
             .map(PathBuf::from)
-            .or_else(|| dirs::config_dir().map(|d| d.join("MultiAgentStudio2")))
+            .or_else(|| dirs::config_dir().map(|d| d.join("MultiAgentStudio")))
             .unwrap_or_else(|| PathBuf::from(".mas-data"));
         Self { data_dir }
     }

@@ -1,4 +1,4 @@
-# Multi-Agent Studio v2: kiến trúc
+# Multi-Agent Studio — Kiến trúc
 
 Lõi viết bằng Rust, giao diện React chạy trong Tauri 2 (WebView2). Lõi không phụ thuộc vào Tauri, nên có thể thay shell (ví dụ GPUI) mà không phải viết lại logic.
 
@@ -21,7 +21,7 @@ crates/
   mas-db       PostgreSQL (tokio-postgres), mật khẩu lưu trong keyring
   mas-app      Ghép các module thành Studio; dev bridge WebSocket; binary mas-devserver
   app-tauri    Shell mỏng: lệnh `rpc` duy nhất, push event, cửa sổ, quick note, dialog, thông báo
-ui/            React 19 + Vite + Tailwind 4 + zustand (chuyển từ UI v1, chạy qua lớp transport mới)
+ui/            React 19 + Vite + Tailwind 4 + zustand (giao diện chạy qua lớp transport RPC)
   src/core     transport.ts (Tauri invoke hoặc WebSocket), api.ts (WorkspaceApi qua RPC), window-drag.ts
 ```
 
@@ -54,7 +54,7 @@ cargo test --workspace --exclude app-tauri
 cd ui; npx vitest run; npx tsc --noEmit
 ```
 
-Dữ liệu v2 nằm ở `%APPDATA%\MultiAgentStudio2\` (`mas.db`, `app-logs\`, `logs\`, `skills\`), tách biệt hoàn toàn với dữ liệu v1.
+Dữ liệu ứng dụng nằm ở `%APPDATA%\MultiAgentStudio\` (`mas.db`, `app-logs\`, `logs\`, `skills\`), tách khỏi thư mục cài đặt.
 
 ## Bảo mật
 - UI chỉ gọi được lệnh `rpc`, và lõi chỉ thực thi các method đã đăng ký trong router.

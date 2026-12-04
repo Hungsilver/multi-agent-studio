@@ -164,7 +164,7 @@ impl Module for AppsModule {
     }
 
     async fn shutdown(&self) {
-        // Dev apps keep running after the studio closes (as in v1); tunnels do not.
+        // Dev apps keep running after the studio closes; tunnels do not.
         self.mgr.stop_all_tunnels().await;
     }
 }
