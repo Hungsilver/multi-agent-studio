@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { CheckCircle2, ExternalLink, GitBranch, Package, RefreshCw, Settings, TerminalSquare, XCircle } from 'lucide-react'
+import { CheckCircle2, Download, ExternalLink, GitBranch, Package, RefreshCw, Settings, TerminalSquare, XCircle } from 'lucide-react'
 import { PROVIDERS } from '@shared/constants/providers'
 import { ACCENTS, THEMES } from '@shared/constants/themes'
 import type { ProviderId } from '@shared/types/ai'
 import type { AccentName, AppUpdateInfo, AppVersionInfo, ThemeName } from '@shared/types/workspace'
+import { formatIpcError } from '../../lib/os-actions'
 import { useSettingsStore } from '../../stores/useSettingsStore'
 import { useTerminalStore } from '../../stores/useTerminalStore'
 import { useWorkspaceTabsStore } from '../../stores/useWorkspaceTabsStore'
@@ -24,6 +25,7 @@ export function SettingsView(): React.JSX.Element {
   const [refreshing, setRefreshing] = useState(false)
   const [versionInfo, setVersionInfo] = useState<AppVersionInfo | null>(null)
   const [checkingUpdate, setCheckingUpdate] = useState(false)
+  const [installingUpdate, setInstallingUpdate] = useState(false)
   const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null)
 
   useEffect(() => {
@@ -50,6 +52,25 @@ export function SettingsView(): React.JSX.Element {
     attachExistingPty({ id: res.ptyId, title: 'Cập nhật Multi-Agent Studio', cwd: '', backend: 'conpty' })
     openToolTab({ kind: 'terminal', title: 'Cập nhật Multi-Agent Studio', ptyId: res.ptyId })
     setActiveTab('ai')
+  }
+
+  const handleInstallUpdate = async (): Promise<void> => {
+    setInstallingUpdate(true)
+    showToast('Đang tải bộ cài mới từ GitHub Releases…', 'info')
+    try {
+      const res = await window.workspaceApi.installAppUpdate()
+      showToast(res.message, 'ok')
+      const mode = updateInfo?.installMode ?? versionInfo?.installMode
+      if (mode === 'packaged') {
+        setTimeout(() => {
+          void window.workspaceApi.windowClose()
+        }, 800)
+      }
+    } catch (err) {
+      showToast(formatIpcError(err), 'err')
+    } finally {
+      setInstallingUpdate(false)
+    }
   }
 
   const handleRefreshCli = async (): Promise<void> => {
@@ -132,6 +153,27 @@ export function SettingsView(): React.JSX.Element {
                 <ExternalLink className="w-3.5 h-3.5" />
                 <span>Mở GitHub Releases</span>
               </button>
+
+              {updateInfo?.status === 'update-available' && updateInfo.installerUrl && (
+                <button
+                  type="button"
+                  data-settings-install-update-btn="true"
+                  disabled={installingUpdate}
+                  onClick={() => void handleInstallUpdate()}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium cursor-pointer disabled:opacity-50"
+                  style={{ backgroundColor: 'var(--accent)', color: '#fff' }}
+                  title={updateInfo.installerName ? `Tải và chạy ${updateInfo.installerName}` : 'Tải và cài đặt bản mới'}
+                >
+                  <Download className={`w-3.5 h-3.5 ${installingUpdate ? 'animate-pulse' : ''}`} />
+                  <span>
+                    {installingUpdate
+                      ? 'Đang tải bộ cài…'
+                      : `Tải & cài đặt${updateInfo.latestVersion ? ` v${updateInfo.latestVersion}` : ''}${
+                          updateInfo.installerSize ? ` (${(updateInfo.installerSize / (1024 * 1024)).toFixed(1)} MB)` : ''
+                        }`}
+                  </span>
+                </button>
+              )}
 
               {updateInfo?.installMode === 'source' && updateInfo.status === 'update-available' && (
                 <button

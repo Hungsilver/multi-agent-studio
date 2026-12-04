@@ -52,7 +52,17 @@ export interface AppUpdateInfo {
   latestVersion?: string
   releaseUrl?: string
   releaseNotes?: string
+  installerName?: string
+  installerUrl?: string
+  installerSize?: number
   commitsBehind?: number
+  message: string
+}
+
+export interface AppInstallUpdateResult {
+  version: string
+  fileName: string
+  path: string
   message: string
 }
 
