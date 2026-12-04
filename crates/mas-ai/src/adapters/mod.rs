@@ -10,7 +10,7 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
-use crate::events::AgentEvent;
+use crate::events::{AgentEvent, QuestionItem, QuestionOption};
 use crate::providers::ProviderId;
 
 #[derive(Debug, Clone, Default)]
@@ -92,6 +92,7 @@ pub fn classify_tool(name: &str) -> &'static str {
         "search"
     } else if any(&[
         "edit",
+        "edit_file",
         "multiedit",
         "write",
         "write_file",
@@ -100,6 +101,8 @@ pub fn classify_tool(name: &str) -> &'static str {
         "replace_file_content",
         "multi_replace_file_content",
         "notebookedit",
+        "notebook_edit",
+        "sed_file",
         "sửa file",
     ]) {
         "edit"
@@ -116,7 +119,7 @@ pub fn classify_tool(name: &str) -> &'static str {
 
 pub fn summarize_input(input: &Value, cwd: Option<&str>) -> String {
     const KEYS: &[&str] =
-        &["file_path", "path", "TargetFile", "AbsolutePath", "command", "CommandLine", "pattern", "Query", "query", "url", "description", "prompt"];
+        &["file_path", "path", "Path", "DirectoryPath", "TargetFile", "AbsolutePath", "command", "CommandLine", "pattern", "Query", "query", "url", "description", "prompt"];
     for k in KEYS {
         let Some(v) = input.get(*k).and_then(Value::as_str) else { continue };
         if v.trim().is_empty() {
@@ -134,6 +137,80 @@ pub fn summarize_input(input: &Value, cwd: Option<&str>) -> String {
     String::new()
 }
 
+pub(crate) fn extract_questions_from_tool_input(name: &str, input: &Value) -> Option<Vec<QuestionItem>> {
+    let n = name.trim().to_lowercase();
+    if !matches!(n.as_str(), "ask_question" | "askuserquestion" | "ask_user_question") {
+        return None;
+    }
+    let single;
+    let items: &[Value] = if let Some(arr) = input.get("questions").and_then(Value::as_array) {
+        arr
+    } else if input.get("question").and_then(Value::as_str).is_some() {
+        single = [input.clone()];
+        &single
+    } else {
+        return None;
+    };
+
+    let mut out = Vec::new();
+    for item in items {
+        let Some(q_text) = item.get("question").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) else {
+            continue;
+        };
+        let header = item
+            .get("header")
+            .and_then(Value::as_str)
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        let multi_select = item
+            .get("is_multi_select")
+            .or_else(|| item.get("multiSelect"))
+            .or_else(|| item.get("multi_select"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let options: Vec<QuestionOption> = item
+            .get("options")
+            .and_then(Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|opt| match opt {
+                        Value::String(s) => {
+                            let label = s.trim();
+                            (!label.is_empty()).then(|| QuestionOption { label: label.to_string(), description: None })
+                        }
+                        Value::Object(_) => {
+                            let label = opt
+                                .get("label")
+                                .or_else(|| opt.get("title"))
+                                .or_else(|| opt.get("text"))
+                                .or_else(|| opt.get("value"))
+                                .and_then(Value::as_str)
+                                .map(str::trim)
+                                .filter(|s| !s.is_empty())?;
+                            let description = opt
+                                .get("description")
+                                .and_then(Value::as_str)
+                                .map(|s| s.trim().to_string())
+                                .filter(|s| !s.is_empty());
+                            Some(QuestionOption { label: label.to_string(), description })
+                        }
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        if !options.is_empty() {
+            out.push(QuestionItem {
+                question: q_text.to_string(),
+                header,
+                options,
+                multi_select,
+            });
+        }
+    }
+    (!out.is_empty()).then_some(out)
+}
+
 pub(crate) fn last_lines(s: &str, n: usize) -> String {
     let v: Vec<&str> = s.trim().lines().collect();
     v[v.len().saturating_sub(n)..].join("\n")
@@ -148,6 +225,9 @@ mod tests {
         assert_eq!(classify_tool("Read"), "read");
         assert_eq!(classify_tool("Bash"), "bash");
         assert_eq!(classify_tool("MultiEdit"), "edit");
+        assert_eq!(classify_tool("edit_file"), "edit");
+        assert_eq!(classify_tool("sed_file"), "edit");
+        assert_eq!(classify_tool("notebook_edit"), "edit");
         assert_eq!(classify_tool("Task"), "agent");
         assert_eq!(classify_tool("mcp__x__y"), "mcp");
         assert_eq!(classify_tool("WebFetch"), "other");
@@ -157,8 +237,42 @@ mod tests {
     fn summaries() {
         let v = serde_json::json!({"file_path": "C:\\repo\\src\\a.ts", "x": 1});
         assert_eq!(summarize_input(&v, Some("C:\\repo")), "src\\a.ts");
+        assert_eq!(summarize_input(&serde_json::json!({"Path": "src/math.js"}), None), "src/math.js");
         let long = "x".repeat(200);
         assert!(summarize_input(&serde_json::json!({ "command": long }), None).ends_with('…'));
         assert_eq!(summarize_input(&serde_json::json!({}), None), "");
+    }
+
+    #[test]
+    fn extracts_questions_for_agy_and_claude_shapes() {
+        let agy_in = serde_json::json!({
+            "questions": [{
+                "question": "Bạn muốn format số kiểu nào?",
+                "is_multi_select": false,
+                "options": ["Tiền tệ VND", "Phần trăm (%)"]
+            }]
+        });
+        let q1 = extract_questions_from_tool_input("ask_question", &agy_in).unwrap();
+        assert_eq!(q1.len(), 1);
+        assert_eq!(q1[0].options.len(), 2);
+        assert_eq!(q1[0].options[0].label, "Tiền tệ VND");
+        assert!(!q1[0].multi_select);
+
+        let claude_in = serde_json::json!({
+            "questions": [{
+                "header": "Format",
+                "question": "Chọn các định dạng hỗ trợ",
+                "multiSelect": true,
+                "options": [
+                    { "label": "VND", "description": "Định dạng tiền Việt" },
+                    { "label": "USD" }
+                ]
+            }]
+        });
+        let q2 = extract_questions_from_tool_input("AskUserQuestion", &claude_in).unwrap();
+        assert_eq!(q2[0].header.as_deref(), Some("Format"));
+        assert!(q2[0].multi_select);
+        assert_eq!(q2[0].options[0].description.as_deref(), Some("Định dạng tiền Việt"));
+        assert!(extract_questions_from_tool_input("read_file", &agy_in).is_none());
     }
 }

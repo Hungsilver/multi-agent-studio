@@ -38,7 +38,7 @@ const DEFAULT_ORCHESTRATOR_CONFIG: OrchestratorConfig = {
   plannerProvider: 'agy',
   plannerModel: 'gemini-4-neon-high',
   executorProvider: 'agy',
-  executorModel: 'gemini-3.8-flash-high',
+  executorModel: 'gemini-4-carbon-medium',
   autoExecute: true,
   verifyAfterExecute: false
 }
@@ -55,9 +55,14 @@ function loadOrchestratorConfig(): OrchestratorConfig {
     const raw = window.localStorage.getItem(ORCHESTRATOR_STORAGE_KEY)
     if (!raw) return { ...DEFAULT_ORCHESTRATOR_CONFIG }
     const parsed = JSON.parse(raw) as Partial<OrchestratorConfig>
+    const migrated: Partial<OrchestratorConfig> = {
+      ...parsed,
+      ...(parsed.plannerModel === 'gemini-3.8-flash-high' ? { plannerModel: 'gemini-4-carbon-medium' } : {}),
+      ...(parsed.executorModel === 'gemini-3.8-flash-high' ? { executorModel: 'gemini-4-carbon-medium' } : {})
+    }
     return {
       ...DEFAULT_ORCHESTRATOR_CONFIG,
-      ...parsed
+      ...migrated
     }
   } catch {
     return { ...DEFAULT_ORCHESTRATOR_CONFIG }

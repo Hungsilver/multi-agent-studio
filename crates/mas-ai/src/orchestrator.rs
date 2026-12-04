@@ -194,6 +194,7 @@ impl Orchestrator {
         let planner_prompt = [
             "[CHẾ ĐỘ ORCHESTRATOR — GIAI ĐOẠN 1: LẬP KẾ HOẠCH]".to_string(),
             "Hãy phân tích yêu cầu dưới đây, khảo sát nhanh mã nguồn liên quan trong workspace và lập kế hoạch triển khai chi tiết từng bước (các file cần tạo/sửa, rủi ro, tiêu chí kiểm chứng).".into(),
+            "Ở chế độ Plan này, CHỈ sử dụng các công cụ đọc/tìm kiếm file (`read_file`, `list_dir`, `grep_search`, `find_by_name`...); KHÔNG gọi lệnh shell/terminal (`run_command`/Bash) để tránh bị chặn quyền khi lập kế hoạch.".into(),
             format!("KHÔNG tự chỉnh sửa file ở bước này — Executor ({}) sẽ đảm nhiệm thực thi ngay sau bản kế hoạch của bạn.", tag(executor, &em, " / ")),
             format!("\nYêu cầu của người dùng:\n{task}"),
         ]

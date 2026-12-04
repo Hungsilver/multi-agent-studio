@@ -8,12 +8,12 @@ import { CustomSelect } from '../common/CustomSelect'
 
 const PRESETS: Array<{ label: string; config: Partial<OrchestratorConfig> }> = [
   {
-    label: 'AGY Neon → Flash',
+    label: 'AGY Neon → Carbon',
     config: {
       plannerProvider: 'agy',
       plannerModel: 'gemini-4-neon-high',
       executorProvider: 'agy',
-      executorModel: 'gemini-3.8-flash-high'
+      executorModel: 'gemini-4-carbon-medium'
     }
   },
   {

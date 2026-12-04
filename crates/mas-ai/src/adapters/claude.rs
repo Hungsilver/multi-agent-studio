@@ -1,6 +1,6 @@
 use serde_json::Value;
 
-use super::{classify_tool, json_or_text, last_lines, summarize_input, Adapter, BuildInput, CommandSpec, ProcessError, StreamState};
+use super::{classify_tool, extract_questions_from_tool_input, json_or_text, last_lines, summarize_input, Adapter, BuildInput, CommandSpec, ProcessError, StreamState};
 use crate::events::{js_string, take, AgentEvent, JsonExt};
 use crate::providers::ProviderId;
 
@@ -121,7 +121,11 @@ impl Adapter for Claude {
                             let input = c.get("input").cloned().filter(|v| v.is_object()).unwrap_or_else(|| Value::Object(Default::default()));
                             let cat = classify_tool(&name);
                             st.active_tool_calls.insert(call_id.clone(), (name.clone(), cat.into()));
+                            let maybe_questions = extract_questions_from_tool_input(&name, &input);
                             ev.push(AgentEvent::tool_start(call_id, name, cat, summarize_input(&input, None), input));
+                            if let Some(questions) = maybe_questions {
+                                ev.push(AgentEvent::QuestionAsked { questions });
+                            }
                         }
                         _ => {}
                     }
