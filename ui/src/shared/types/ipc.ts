@@ -58,6 +58,7 @@ import type {
 } from './git'
 import type { McpServerInfo, PromptTemplate, RuleFile, SkillItem } from './governance'
 import type {
+  AppInstallUpdateResult,
   AppSettings,
   AppUpdateInfo,
   AppVersionInfo,
@@ -155,6 +156,7 @@ export interface WorkspaceApi {
   // App Version & Updates
   getAppVersion: () => Promise<AppVersionInfo>
   checkAppUpdate: () => Promise<AppUpdateInfo>
+  installAppUpdate: () => Promise<AppInstallUpdateResult>
   runSourceUpdate: () => Promise<{ ptyId: string }>
 
   // AI Sessions & Orchestrator
