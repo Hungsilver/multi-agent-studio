@@ -10,7 +10,6 @@ tokio.workspace = true
 tracing.workspace = true
 once_cell.workspace = true
 parking_lot.workspace = true
-sysinfo.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 winreg.workspace = true

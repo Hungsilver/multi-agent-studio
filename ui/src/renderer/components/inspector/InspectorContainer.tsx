@@ -78,6 +78,12 @@ interface InspectorContainerProps {
   onRequestWorktreeMerge?: (sessionId: string, repoRoot: string, worktreePath: string, worktreeBranch: string) => void
 }
 
+/** The chat column never gets narrower than this; below it the inspector overlays. */
+const MIN_CHAT_WIDTH = 420
+const MIN_INSPECTOR_WIDTH = 240
+/** Module-level so remounting the inspector (switching sessions) does not re-trigger the auto-close. */
+let lastOverlay = false
+
 export function InspectorContainer({ workDir, onRequestWorktreeMerge }: InspectorContainerProps): React.JSX.Element | null {
   const tabs = useWorkspaceTabsStore((s) => s.tabs)
   const activeWorkspaceTabId = useWorkspaceTabsStore((s) => s.activeTabId)
@@ -94,6 +100,12 @@ export function InspectorContainer({ workDir, onRequestWorktreeMerge }: Inspecto
   const applyInspectorPreset = useWorkspaceTabsStore((s) => s.applyInspectorPreset)
 
   const [addMenuOpen, setAddMenuOpen] = useState(false)
+  const [winW, setWinW] = useState(() => window.innerWidth)
+  useEffect(() => {
+    const onResize = (): void => setWinW(window.innerWidth)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
   const [addMenuPos, setAddMenuPos] = useState<{ top: number; left: number; width: number } | null>(null)
   const [dragIdx, setDragIdx] = useState<number | null>(null)
   const addBtnRef = useRef<HTMLButtonElement | null>(null)
@@ -101,6 +113,15 @@ export function InspectorContainer({ workDir, onRequestWorktreeMerge }: Inspecto
   const tabStripRef = useRef<HTMLDivElement | null>(null)
 
   const activeWsTab = tabs.find((t) => t.id === activeWorkspaceTabId)
+  const occupiedLeft = (navRailCollapsed ? 0 : 74) + (sidebarCollapsed ? 0 : sidebarWidth)
+  // Too narrow to sit beside a usable chat column: float over the chat instead of squeezing it.
+  const overlay = winW - occupiedLeft - MIN_CHAT_WIDTH < MIN_INSPECTOR_WIDTH
+  // When the window *becomes* narrow, close the panel once so it does not cover the chat;
+  // the header button reopens it (as an overlay).
+  useEffect(() => {
+    if (overlay && !lastOverlay && activeWsTab?.inspector.open) setInspectorOpen(false, activeWsTab.id)
+    lastOverlay = overlay
+  }, [overlay, activeWsTab, setInspectorOpen])
   const activeInspTabId = activeWsTab?.inspector.activeTabId ?? activeWsTab?.inspector.tabs[0]?.id ?? null
 
   const computeAddPos = useCallback((): void => {
@@ -165,9 +186,9 @@ export function InspectorContainer({ workDir, onRequestWorktreeMerge }: Inspecto
   const activeInspTab: InspectorTabItem | undefined =
     insp.tabs.find((t) => t.id === insp.activeTabId) ?? insp.tabs[0]
 
-  const winW = typeof window !== 'undefined' ? window.innerWidth : 1440
-  const occupiedLeft = (navRailCollapsed ? 0 : 74) + (sidebarCollapsed ? 0 : sidebarWidth)
-  const maxSafeW = Math.max(260, Math.min(Math.floor(winW * 0.72), winW - occupiedLeft - 240))
+  const maxSafeW = overlay
+    ? Math.max(MIN_INSPECTOR_WIDTH, winW - occupiedLeft - 24)
+    : Math.min(Math.floor(winW * 0.72), winW - occupiedLeft - MIN_CHAT_WIDTH)
   const effectiveWidth = insp.expanded
     ? Math.min(maxSafeW, Math.max(460, Math.floor(winW * 0.55)))
     : Math.min(maxSafeW, Math.max(240, insp.width))
@@ -180,7 +201,7 @@ export function InspectorContainer({ workDir, onRequestWorktreeMerge }: Inspecto
       const curWinW = typeof window !== 'undefined' ? window.innerWidth : 1440
       const st = useWorkspaceTabsStore.getState()
       const leftOcc = (st.navRailCollapsed ? 0 : 74) + (st.sidebarCollapsed ? 0 : st.sidebarWidth)
-      const curMax = Math.max(260, Math.min(Math.floor(curWinW * 0.72), curWinW - leftOcc - 240))
+      const curMax = Math.max(MIN_INSPECTOR_WIDTH, Math.min(Math.floor(curWinW * 0.72), curWinW - leftOcc - MIN_CHAT_WIDTH))
       const next = Math.min(curMax, Math.max(240, startW + (startX - mv.clientX)))
       setInspectorWidth(next, activeWsTab.id)
     }
@@ -208,17 +229,18 @@ export function InspectorContainer({ workDir, onRequestWorktreeMerge }: Inspecto
   return (
     <>
       {/* Splitter */}
-      <div
+      {!overlay && <div
         onMouseDown={startResize}
         onDoubleClick={() => setInspectorWidth(400, activeWsTab.id)}
         className="w-1 shrink-0 cursor-col-resize hover:bg-indigo-500/50 transition-colors"
         style={{ backgroundColor: 'var(--border)' }}
         title="Kéo để chỉnh độ rộng Inspector (Double-click đặt lại 400px)"
-      />
+      />}
 
       <aside
         aria-label="Dynamic Inspector"
-        className="shrink-0 flex flex-col min-h-0 border-l"
+        data-inspector-overlay={overlay || undefined}
+        className={`shrink-0 flex flex-col min-h-0 border-l ${overlay ? 'absolute right-0 top-0 bottom-0 z-30 shadow-2xl' : ''}`}
         style={{ width: `${effectiveWidth}px`, backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
       >
         {/* Dynamic Inspector Tab Bar */}

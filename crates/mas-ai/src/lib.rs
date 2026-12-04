@@ -94,7 +94,7 @@ impl AiModule {
     async fn fork(&self, id: &str, up_to: Option<i64>) -> Result<Session> {
         let st = self.store();
         let orig = st.get_session(id, false).await?.ok_or_else(|| AppError::not_found("Không tìm thấy phiên gốc"))?;
-        let turns: Vec<Turn> = st.list_turns(id).await?.into_iter().filter(|t| up_to.map_or(true, |u| t.turn_index <= u)).collect();
+        let turns: Vec<Turn> = st.list_turns(id).await?.into_iter().filter(|t| up_to.is_none_or(|u| t.turn_index <= u)).collect();
         let mem = st.memory(id).await?;
         let forked = st
             .create_session(NewSession {

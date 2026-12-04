@@ -2673,7 +2673,6 @@ dependencies = [
  "mas-core",
  "once_cell",
  "parking_lot 0.12.5",
- "sysinfo",
  "tempfile",
  "tokio",
  "tracing",

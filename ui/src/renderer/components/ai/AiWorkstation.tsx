@@ -240,7 +240,7 @@ export function AiWorkstation(): React.JSX.Element {
   }
 
   return (
-    <div className="flex-1 flex min-h-0 overflow-hidden">
+    <div className="relative flex-1 flex min-h-0 overflow-hidden">
       <div className="flex-1 flex flex-col min-w-0 min-h-0">
         {effectivePaneIds.length === 0 || !focusedDetail ? (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-4">

@@ -207,9 +207,7 @@ pub fn count_markers(content: &str) -> u32 {
         if line.starts_with("<<<<<<<") {
             n += 1;
             inside = true;
-        } else if inside && line.starts_with("|||||||") {
-            n += 1;
-        } else if inside && line.starts_with("=======") {
+        } else if inside && (line.starts_with("|||||||") || line.starts_with("=======")) {
             n += 1;
         } else if line.starts_with(">>>>>>>") {
             n += 1;
@@ -383,8 +381,8 @@ pub async fn prepare_and_merge(repo: &str, wt_path: &str, wt_branch: &str, o: Pr
     let root = repo_root(repo).await.ok_or_else(|| AppError::new("NOT_A_REPO", "Không tìm thấy repository gốc"))?;
     let target = ck(&root, &["rev-parse", "--abbrev-ref", "HEAD"]).await?.trim().to_string();
     let wt = Path::new(wt_path);
-    if o.auto_commit_worktree != Some(false) && !wt_path.is_empty() && wt.exists() {
-        if !ck(wt, &["status", "--porcelain"]).await?.trim().is_empty() {
+    if o.auto_commit_worktree != Some(false) && !wt_path.is_empty() && wt.exists()
+        && !ck(wt, &["status", "--porcelain"]).await?.trim().is_empty() {
             ck(wt, &["add", "-A"]).await?;
             let msg = o
                 .commit_message
@@ -393,7 +391,6 @@ pub async fn prepare_and_merge(repo: &str, wt_path: &str, wt_branch: &str, o: Pr
                 .unwrap_or_else(|| format!("chore(worktree): auto-save {wt_branch} before merge"));
             ck(wt, &["commit", "-m", msg.trim()]).await?;
         }
-    }
     let result = |status, message: String, conflicts, dirty_files| MergeWorktreeResult {
         status,
         message,

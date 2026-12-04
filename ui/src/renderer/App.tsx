@@ -1,5 +1,5 @@
 import { Component, lazy, Suspense, useEffect, useState, type ErrorInfo, type ReactNode } from 'react'
-import { ArrowLeft, X } from 'lucide-react'
+import { ArrowLeft, Loader2, X } from 'lucide-react'
 import { AiWorkstation } from './components/ai/AiWorkstation'
 import { XTermInstance } from './components/ai/EmbeddedTerminalPane'
 import { SessionSidebar } from './components/ai/SessionSidebar'
@@ -13,14 +13,34 @@ import { useTerminalStore } from './stores/useTerminalStore'
 import { useWorkspaceTabsStore, type WorkspaceTab } from './stores/useWorkspaceTabsStore'
 
 // Workspaces load on first use: keeps Monaco, xterm, Shiki and friends out of the startup bundle.
-const UsageDashboard = lazy(() => import('./components/analytics/UsageDashboard').then((m) => ({ default: m.UsageDashboard })))
-const AppsWorkspace = lazy(() => import('./components/apps/AppsWorkspace').then((m) => ({ default: m.AppsWorkspace })))
-const DatabaseWorkspace = lazy(() => import('./components/database/DatabaseWorkspace').then((m) => ({ default: m.DatabaseWorkspace })))
-const GitWorkspace = lazy(() => import('./components/git/GitWorkspace').then((m) => ({ default: m.GitWorkspace })))
-const GovernanceStudio = lazy(() => import('./components/governance/GovernanceStudio').then((m) => ({ default: m.GovernanceStudio })))
-const FileViewerPanel = lazy(() => import('./components/inspector/FileViewerPanel').then((m) => ({ default: m.FileViewerPanel })))
-const LiveWebPreviewPanel = lazy(() => import('./components/inspector/LiveWebPreviewPanel').then((m) => ({ default: m.LiveWebPreviewPanel })))
-const SettingsView = lazy(() => import('./components/settings/SettingsView').then((m) => ({ default: m.SettingsView })))
+const loaders = {
+  usage: () => import('./components/analytics/UsageDashboard'),
+  apps: () => import('./components/apps/AppsWorkspace'),
+  database: () => import('./components/database/DatabaseWorkspace'),
+  git: () => import('./components/git/GitWorkspace'),
+  governance: () => import('./components/governance/GovernanceStudio'),
+  file: () => import('./components/inspector/FileViewerPanel'),
+  preview: () => import('./components/inspector/LiveWebPreviewPanel'),
+  settings: () => import('./components/settings/SettingsView')
+}
+const UsageDashboard = lazy(() => loaders.usage().then((m) => ({ default: m.UsageDashboard })))
+const AppsWorkspace = lazy(() => loaders.apps().then((m) => ({ default: m.AppsWorkspace })))
+const DatabaseWorkspace = lazy(() => loaders.database().then((m) => ({ default: m.DatabaseWorkspace })))
+const GitWorkspace = lazy(() => loaders.git().then((m) => ({ default: m.GitWorkspace })))
+const GovernanceStudio = lazy(() => loaders.governance().then((m) => ({ default: m.GovernanceStudio })))
+const FileViewerPanel = lazy(() => loaders.file().then((m) => ({ default: m.FileViewerPanel })))
+const LiveWebPreviewPanel = lazy(() => loaders.preview().then((m) => ({ default: m.LiveWebPreviewPanel })))
+const SettingsView = lazy(() => loaders.settings().then((m) => ({ default: m.SettingsView })))
+
+/** Shown while a module chunk loads; fades in late so fast loads never flash it. */
+function ModuleLoading(): React.JSX.Element {
+  return (
+    <div role="status" className="flex-1 flex items-center justify-center gap-2 text-xs module-loading" style={{ backgroundColor: 'var(--bg)', color: 'var(--muted)' }}>
+      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+      Đang tải…
+    </div>
+  )
+}
 
 // Công cụ gỡ lỗi / kiểm thử E2E: lộ store ra window để script kiểm thử và DevTools truy cập
 ;(window as unknown as { __mas?: unknown }).__mas = { useAiStore, useAppsStore, useGitStore, useSettingsStore, useWorkspaceTabsStore }
@@ -148,6 +168,10 @@ export function App(): React.JSX.Element {
   useEffect(() => {
     if (!loaded) return
     void useAppsStore.getState().initApps()
+    // Warm every module chunk once the shell is idle so switching tabs is instant.
+    const warm = (): void => Object.values(loaders).forEach((load) => void load().catch(() => {}))
+    const id = window.requestIdleCallback ? window.requestIdleCallback(warm, { timeout: 4000 }) : window.setTimeout(warm, 1500)
+    return () => (window.cancelIdleCallback ? window.cancelIdleCallback(id) : window.clearTimeout(id))
   }, [loaded])
 
   useEffect(() => {
@@ -298,7 +322,9 @@ export function App(): React.JSX.Element {
   return (
     <AppErrorBoundary>
       <AppShell>
-        <Suspense fallback={<div className="flex-1" style={{ backgroundColor: 'var(--bg)' }} />}>
+        {/* A crash in one module stays inside it: the nav rail keeps working and switching tabs clears it. */}
+        <AppErrorBoundary resetKey={activeTab} compact>
+        <Suspense fallback={<ModuleLoading />}>
         {activeTab === 'ai' && (
           <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
             {activeWorkspaceTab && activeWorkspaceTab.kind !== 'session' && (
@@ -405,6 +431,7 @@ export function App(): React.JSX.Element {
         {activeTab === 'usage' && <UsageDashboard />}
         {activeTab === 'settings' && <SettingsView />}
         </Suspense>
+        </AppErrorBoundary>
       </AppShell>
     </AppErrorBoundary>
   )

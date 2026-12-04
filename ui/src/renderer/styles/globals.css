@@ -169,3 +169,16 @@ body,
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+
+/* Module chunk loading: appear only if loading takes noticeable time. */
+.module-loading {
+  animation: module-loading-in 0.2s ease-out 0.25s both;
+}
+@keyframes module-loading-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

@@ -106,7 +106,8 @@ function buildTurnBlocks(turn: AiTurn): RenderBlock[] {
         })
         break
       case 'thinking.delta':
-        pushThinking(e.text)
+        // Redacted thinking arrives empty; rendering it would split tool groups with blank rows.
+        if (e.text.trim()) pushThinking(e.text)
         break
       case 'text.delta':
         pushMarkdown(e.text)
@@ -266,6 +267,11 @@ export function ChatTimeline({ sessionId, compact = false, onFocusPane }: ChatTi
   const workDir = session.worktreePath || session.workspacePath
 
   const handleRestoreTurn = async (turnId: string, turnIndex: number): Promise<void> => {
+    const ok = window.confirm(
+      `Khôi phục toàn bộ code trong ${workDir} về trạng thái trước lượt #${turnIndex}?\n\n` +
+        'Mọi thay đổi sau thời điểm đó (của AI ở các lượt sau và của bạn) sẽ bị ghi đè, file tạo mới sẽ bị xoá.'
+    )
+    if (!ok) return
     try {
       await window.workspaceApi.restoreTurnCheckpoint(session.id, turnId)
       await refreshWorking(workDir)

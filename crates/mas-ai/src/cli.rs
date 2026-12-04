@@ -148,7 +148,7 @@ pub fn claude_default_model(claude_home: &Path) -> (String, String) {
             }
         }
     }
-    cands.sort_by(|a, b| b.1.cmp(&a.1));
+    cands.sort_by_key(|a| std::cmp::Reverse(a.1));
     for (p, _) in cands.into_iter().take(3) {
         if let Some(tail) = read_tail(&p, 131_072) {
             if let Some(last) = CLAUDE_MODEL.captures_iter(&tail).last() {

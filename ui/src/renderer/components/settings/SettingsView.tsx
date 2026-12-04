@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import { CheckCircle2, ExternalLink, GitBranch, Package, RefreshCw, Settings, TerminalSquare, XCircle } from 'lucide-react'
 import { PROVIDERS } from '@shared/constants/providers'
 import { ACCENTS, THEMES } from '@shared/constants/themes'
@@ -174,9 +176,12 @@ export function SettingsView(): React.JSX.Element {
                 {updateInfo.message}
               </div>
               {updateInfo.releaseNotes && (
-                <pre className="whitespace-pre-wrap font-sans text-[11px]" style={{ color: 'var(--muted)' }}>
-                  {updateInfo.releaseNotes}
-                </pre>
+                <div className="prose-ai max-h-56 overflow-y-auto text-[11px]" style={{ color: 'var(--muted)' }}>
+                  {/* Links stay plain text: the webview must not navigate away; "Mở GitHub Releases" opens the page. */}
+                  <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: ({ children }) => <span>{children}</span> }}>
+                    {updateInfo.releaseNotes}
+                  </ReactMarkdown>
+                </div>
               )}
             </div>
           )}
@@ -288,7 +293,7 @@ export function SettingsView(): React.JSX.Element {
               type="button"
               disabled={refreshing}
               onClick={() => void handleRefreshCli()}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border btn-ghost cursor-pointer"
+              className="flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-1.5 rounded-lg border btn-ghost cursor-pointer"
               style={{ borderColor: 'var(--border)' }}
             >
               <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />

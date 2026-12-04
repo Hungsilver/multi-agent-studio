@@ -250,7 +250,7 @@ impl Gov {
                 all.push(item);
             }
         }
-        all.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        all.sort_by_key(|a| a.name.to_lowercase());
         all
     }
 
@@ -423,42 +423,45 @@ impl Gov {
     }
 }
 
-static TOML_SEC: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\[mcp_servers\.([A-Za-z0-9_.-]+)\]$").unwrap());
-static TOML_CMD: Lazy<Regex> = Lazy::new(|| Regex::new(r#"^\s*(command|url)\s*=\s*["']([^"']+)["']"#).unwrap());
+// `[mcp_servers.<name>]` or `[mcp_servers."<name>"]`, optionally followed by a
+// sub-table such as `.env` or `.tools`, which belongs to that same server.
+static TOML_SEC: Lazy<Regex> = Lazy::new(|| Regex::new(r#"^\[\s*mcp_servers\.(?:"([^"]+)"|([A-Za-z0-9_-]+))(\.[^\]]+)?\s*\]$"#).unwrap());
+static TOML_KV: Lazy<Regex> = Lazy::new(|| Regex::new(r#"^\s*(command|url|enabled|args)\s*=\s*(.+?)\s*$"#).unwrap());
+static TOML_STR: Lazy<Regex> = Lazy::new(|| Regex::new(r#""((?:[^"\\]|\\.)*)"|'([^']*)'"#).unwrap());
 
 pub fn parse_codex_mcp(raw: &str) -> Vec<McpServer> {
-    let mut out = Vec::new();
-    let (mut cur, mut cmd): (Option<String>, String) = (None, String::new());
-    let flush = |cur: &mut Option<String>, cmd: &mut String, out: &mut Vec<McpServer>| {
-        if let Some(n) = cur.take() {
-            out.push(McpServer {
-                name: n,
-                source: "~/.codex/config.toml".into(),
-                transport: if cmd.starts_with("http") { "http" } else { "stdio" }.into(),
-                command_or_url: if cmd.is_empty() { "(toml config)".into() } else { cmd.clone() },
-                args: vec![],
-                enabled: true,
-            });
-        }
-        cmd.clear();
-    };
+    let mut out: Vec<McpServer> = Vec::new();
+    // Index of the server whose own table (not a sub-table) is open.
+    let mut cur: Option<usize> = None;
     for l in raw.lines() {
-        if let Some(c) = TOML_SEC.captures(l.trim_end()) {
-            flush(&mut cur, &mut cmd, &mut out);
-            cur = Some(c[1].to_string());
+        let t = l.trim();
+        if let Some(c) = TOML_SEC.captures(t) {
+            let name = c.get(1).or(c.get(2)).map(|m| m.as_str().to_string()).unwrap_or_default();
+            let idx = out.iter().position(|s| s.name == name).unwrap_or_else(|| {
+                out.push(McpServer { name, source: "~/.codex/config.toml".into(), transport: "stdio".into(), command_or_url: "(toml config)".into(), args: vec![], enabled: true });
+                out.len() - 1
+            });
+            cur = c.get(3).is_none().then_some(idx);
             continue;
         }
-        if l.starts_with('[') {
-            flush(&mut cur, &mut cmd, &mut out);
+        if t.starts_with('[') {
+            cur = None;
             continue;
         }
-        if cur.is_some() {
-            if let Some(c) = TOML_CMD.captures(l) {
-                cmd = c[2].to_string();
+        let (Some(i), Some(kv)) = (cur, TOML_KV.captures(l)) else { continue };
+        let strings = || TOML_STR.captures_iter(&kv[2]).map(|s| s.get(1).or(s.get(2)).map(|m| m.as_str().to_string()).unwrap_or_default()).collect::<Vec<_>>();
+        let s = &mut out[i];
+        match &kv[1] {
+            "command" | "url" => {
+                if let Some(v) = strings().into_iter().next() {
+                    s.transport = if &kv[1] == "url" || v.starts_with("http") { "http" } else { "stdio" }.into();
+                    s.command_or_url = v;
+                }
             }
+            "args" => s.args = strings(),
+            _ => s.enabled = kv[2].trim() != "false",
         }
     }
-    flush(&mut cur, &mut cmd, &mut out);
     out
 }
 
@@ -679,5 +682,11 @@ mod tests {
         let t = parse_codex_mcp("[x]\n[mcp_servers.git]\ncommand = \"uvx\"\n[mcp_servers.web]\nurl = 'https://w'\n");
         assert_eq!(t.len(), 2);
         assert_eq!(t[1].transport, "http");
+        // Sub-tables (`.env`) belong to their server; args and enabled are read.
+        let t = parse_codex_mcp("[mcp_servers.node_repl]\nargs = [\"--a\", 'b']\ncommand = 'C:\\x\\node.exe'\n[mcp_servers.node_repl.env]\ncommand = \"not-me\"\n[mcp_servers.\"my.srv\"]\nurl = \"http://h\"\nenabled = false\n");
+        assert_eq!(t.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["node_repl", "my.srv"]);
+        assert_eq!(t[0].command_or_url, "C:\\x\\node.exe");
+        assert_eq!(t[0].args, ["--a", "b"]);
+        assert!(!t[1].enabled && t[1].transport == "http");
     }
 }

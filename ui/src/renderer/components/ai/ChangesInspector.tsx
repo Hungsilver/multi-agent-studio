@@ -102,6 +102,8 @@ export function ChangesInspector({ onRequestWorktreeMerge }: ChangesInspectorPro
   }
 
   const handleRevertOne = async (c: FileChange): Promise<void> => {
+    const what = selectedTurn?.preTreeHash ? `về trạng thái trước lượt #${selectedTurn.turnIndex}` : 'về bản đã commit'
+    if (!window.confirm(`Hoàn tác ${c.path} ${what}? Thay đổi hiện tại của file này sẽ mất.`)) return
     try {
       if (selectedTurn?.preTreeHash) {
         await window.workspaceApi.restoreFileFromTurn(session.id, selectedTurn.id, c.path)
