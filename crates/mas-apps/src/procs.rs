@@ -194,10 +194,22 @@ pub async fn kill_tree(pid: u32) -> Result<()> {
     if pid <= 4 || !is_alive(pid) {
         return Ok(());
     }
+    let tree = snapshot_async().await.tree(&[pid]);
     tokio::task::spawn_blocking(move || mas_proc::kill_tree(pid)).await?;
-    for _ in 0..12 {
+    tokio::task::spawn_blocking(move || {
+        for p in tree {
+            if p > 4 && is_alive(p) {
+                let _ = mas_proc::terminate_pid(p);
+            }
+        }
+    })
+    .await?;
+    for attempt in 0..20 {
         if !is_alive(pid) {
             return Ok(());
+        }
+        if attempt == 6 {
+            let _ = tokio::task::spawn_blocking(move || mas_proc::terminate_pid(pid)).await;
         }
         tokio::time::sleep(Duration::from_millis(150)).await;
     }
@@ -260,5 +272,42 @@ mod tests {
         let h = health("http://localhost", 1).await;
         assert!(!h.ok);
         assert_eq!(h.code, 0);
+    }
+
+    #[tokio::test]
+    async fn kill_tree_stops_spawned_child() {
+        let mut cmd = if cfg!(windows) {
+            let mut c = std::process::Command::new("cmd.exe");
+            c.args(["/C", "ping -n 30 127.0.0.1 >nul"]);
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                c.creation_flags(mas_proc::CREATE_NO_WINDOW);
+            }
+            c
+        } else {
+            let mut c = std::process::Command::new("sleep");
+            c.arg("30");
+            c
+        };
+        let mut child = cmd
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .expect("spawn child");
+
+        let pid = child.id();
+        let start = Instant::now();
+        let res = kill_tree(pid).await;
+        let elapsed = start.elapsed();
+        let _ = child.try_wait();
+        if res.is_err() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        res.expect("kill_tree should succeed");
+        assert!(!is_alive(pid), "process {pid} should no longer be alive");
+        assert!(elapsed < Duration::from_secs(6), "kill_tree took too long: {elapsed:?}");
     }
 }

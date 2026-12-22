@@ -94,19 +94,24 @@ export const useAppsStore = create<AppsState>((set, get) => ({
       const nextFailed = { ...get().failedMap }
 
       for (const [id, pd] of Object.entries(nextPending)) {
-        if (!pd.doneAt) continue
         const app = apps.find((x) => x.id === id)
-        if (!app) {
-          delete nextPending[id]
+        if (pd.act === 'stop') {
+          if (!app) {
+            delete nextPending[id]
+          } else if (!app.running && (pd.doneAt !== null || now - pd.since > 1500)) {
+            delete nextPending[id]
+          } else if (pd.doneAt !== null && now - pd.doneAt > 15_000) {
+            delete nextPending[id]
+            nextFailed[id] = `Không thể dừng ${app.name} sau 15s.`
+          } else if (pd.doneAt === null && now - pd.since > 45_000) {
+            delete nextPending[id]
+            nextFailed[id] = `Yêu cầu dừng ${app.name} quá thời gian chờ.`
+          }
           continue
         }
-        if (pd.act === 'stop') {
-          if (!app.running) {
-            delete nextPending[id]
-          } else if (now - pd.doneAt > 30_000) {
-            delete nextPending[id]
-            nextFailed[id] = `Không thể dừng ${app.name} sau 30s.`
-          }
+        if (!pd.doneAt) continue
+        if (!app) {
+          delete nextPending[id]
           continue
         }
         if (pd.isTool) {

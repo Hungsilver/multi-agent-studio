@@ -545,17 +545,31 @@ impl Manager {
         let rec = read_pid(&self.pid_path(&id));
         let ps = procs::snapshot_async().await;
         let root = verify_pid(rec.as_ref(), &ps, &app.app.dir);
+        let mut first_err: Option<AppError> = None;
         if let Some(r) = &root {
-            procs::kill_tree(r.pid).await?;
+            if let Err(e) = procs::kill_tree(r.pid).await {
+                first_err = Some(e);
+            }
         }
         let _ = std::fs::remove_file(self.pid_path(&id));
         let mut killed_port = false;
         if app.running && app.pid > 0 {
-            if let Some(pp) = ps.get(app.pid) {
-                if owned_by(&app.app, pp, rec.as_ref(), &ps, &cfg.apps) {
-                    procs::kill_tree(app.pid).await?;
+            let is_same_as_root = root.as_ref().map(|r| r.pid) == Some(app.pid);
+            if !is_same_as_root || procs::is_alive(app.pid) {
+                let should_kill = ps
+                    .get(app.pid)
+                    .map(|pp| owned_by(&app.app, pp, rec.as_ref(), &ps, &cfg.apps))
+                    .unwrap_or(true);
+                if should_kill {
+                    if let Err(e) = procs::kill_tree(app.pid).await {
+                        if first_err.is_none() {
+                            first_err = Some(e);
+                        }
+                    }
                     killed_port = true;
                 }
+            } else if is_same_as_root {
+                killed_port = true;
             }
         }
         if root.is_none() && !killed_port && app.busy {
@@ -582,6 +596,48 @@ impl Manager {
                 .collect();
             for pid in orphan_leftovers(&fresh, &dir, &subs, &others, std::process::id(), run_started) {
                 let _ = procs::kill_tree(pid).await;
+            }
+        }
+        if app.app.port > 0 && (killed_port || root.is_some()) {
+            let mut retried_kill = false;
+            let mut lingering: Option<u32> = None;
+            for _ in 0..5 {
+                let Some((_, lpid)) = procs::listening_ports().await.into_iter().find(|(p, _)| *p == app.app.port) else {
+                    lingering = None;
+                    break;
+                };
+                let fresh = procs::snapshot_async().await;
+                let still_ours = lpid == app.pid
+                    || fresh
+                        .get(lpid)
+                        .map(|pp| owned_by(&app.app, pp, rec.as_ref(), &fresh, &cfg.apps))
+                        .unwrap_or(false);
+                if !still_ours {
+                    lingering = None;
+                    break;
+                }
+                lingering = Some(lpid);
+                if !retried_kill {
+                    retried_kill = true;
+                    let _ = procs::kill_tree(lpid).await;
+                }
+                tokio::time::sleep(Duration::from_millis(250)).await;
+            }
+            if let Some(lpid) = lingering {
+                fail!(
+                    "STOP_FAILED",
+                    "Không thể dừng {} (PID {}, port {}) — tiến trình vẫn đang chạy.",
+                    app.app.name,
+                    lpid,
+                    app.app.port
+                );
+            }
+        }
+        if app.app.port == 0 {
+            if let Some(err) = first_err {
+                if root.as_ref().map(|r| procs::is_alive(r.pid)).unwrap_or(false) {
+                    return Err(err);
+                }
             }
         }
         Ok(if app.app.port > 0 { format!("Đã dừng {} (port {}).", app.app.name, app.app.port) } else { format!("Đã dừng {}.", app.app.name) })
