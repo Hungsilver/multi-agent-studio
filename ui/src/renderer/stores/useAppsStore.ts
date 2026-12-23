@@ -12,6 +12,7 @@ export interface AppPendingEntry {
 }
 
 let appsRefreshSeq = 0
+let appsAppliedSeq = 0
 
 interface AppsState {
   apps: DevAppRuntime[]
@@ -83,30 +84,39 @@ export const useAppsStore = create<AppsState>((set, get) => ({
 
   refreshApps: async (statsOverride, silent = false) => {
     const seq = ++appsRefreshSeq
+    const requestedAt = Date.now()
     if (!silent) set({ loading: true })
     try {
       const wantStats = statsOverride ?? get().config?.showStats ?? false
       const apps = await window.workspaceApi.listDevApps(wantStats)
-      if (seq !== appsRefreshSeq) return
+      // Drop only results older than what is shown: a scan slower than the poll interval must still land.
+      if (seq < appsAppliedSeq) return
+      appsAppliedSeq = seq
 
       const now = Date.now()
       const nextPending = { ...get().pendingMap }
       const nextFailed = { ...get().failedMap }
 
       for (const [id, pd] of Object.entries(nextPending)) {
-        if (!pd.doneAt) continue
         const app = apps.find((x) => x.id === id)
-        if (!app) {
-          delete nextPending[id]
+        if (pd.act === 'stop') {
+          if (!app) {
+            delete nextPending[id]
+          } else if (!app.running && (pd.doneAt !== null || now - pd.since > 1500)) {
+            delete nextPending[id]
+          } else if (pd.doneAt !== null && now - pd.doneAt > 15_000) {
+            delete nextPending[id]
+            nextFailed[id] = `Không thể dừng ${app.name} sau 15s.`
+          } else if (pd.doneAt === null && now - pd.since > 45_000) {
+            delete nextPending[id]
+            nextFailed[id] = `Yêu cầu dừng ${app.name} quá thời gian chờ.`
+          }
           continue
         }
-        if (pd.act === 'stop') {
-          if (!app.running) {
-            delete nextPending[id]
-          } else if (now - pd.doneAt > 30_000) {
-            delete nextPending[id]
-            nextFailed[id] = `Không thể dừng ${app.name} sau 30s.`
-          }
+        // A scan requested before the action finished may still show the old process.
+        if (!pd.doneAt || requestedAt < pd.doneAt) continue
+        if (!app) {
+          delete nextPending[id]
           continue
         }
         if (pd.isTool) {
@@ -131,11 +141,12 @@ export const useAppsStore = create<AppsState>((set, get) => ({
       set({
         apps,
         pendingMap: nextPending,
-        failedMap: nextFailed,
-        ...(silent ? {} : { loading: false })
+        failedMap: nextFailed
       })
     } catch {
-      if (seq === appsRefreshSeq && !silent) set({ loading: false })
+      // keep the last known list; the next poll retries
+    } finally {
+      if (!silent) set({ loading: false })
     }
   },
 

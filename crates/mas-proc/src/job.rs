@@ -2,22 +2,100 @@
 //! they spawn) are killed when the group is dropped or the app exits, even on
 //! a crash instead of relying only on best-effort `taskkill /T /F`.
 
-use std::process::Command;
+use std::process::{Command, Stdio};
+#[cfg(windows)]
+use std::time::{Duration, Instant};
+
+/// Directly terminate a single process by PID.
+pub fn terminate_pid(pid: u32) -> bool {
+    #[cfg(windows)]
+    {
+        if pid <= 4 {
+            return false;
+        }
+        use windows_sys::Win32::Foundation::CloseHandle;
+        use windows_sys::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
+        unsafe {
+            let h = OpenProcess(PROCESS_TERMINATE, 0, pid);
+            if h.is_null() {
+                return false;
+            }
+            let ok = TerminateProcess(h, 1) != 0;
+            CloseHandle(h);
+            ok
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        Command::new("kill")
+            .args(["-9", &pid.to_string()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+    }
+}
 
 /// Kill a process and its descendants.
 pub fn kill_tree(pid: u32) {
     #[cfg(windows)]
     {
+        if pid <= 4 {
+            return;
+        }
         use std::os::windows::process::CommandExt;
         // Fallback for processes that are not in a job (e.g. detached dev apps).
-        let _ = Command::new("taskkill.exe")
+        let spawned = Command::new("taskkill.exe")
             .args(["/PID", &pid.to_string(), "/T", "/F"])
             .creation_flags(crate::CREATE_NO_WINDOW)
-            .status();
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn();
+        match spawned {
+            Ok(mut child) => {
+                let deadline = Instant::now() + Duration::from_secs(4);
+                loop {
+                    match child.try_wait() {
+                        Ok(Some(status)) => {
+                            if !status.success() {
+                                let _ = terminate_pid(pid);
+                            }
+                            return;
+                        }
+                        Ok(None) => {
+                            if Instant::now() >= deadline {
+                                let _ = child.kill();
+                                let _ = child.wait();
+                                let _ = terminate_pid(pid);
+                                return;
+                            }
+                            std::thread::sleep(Duration::from_millis(50));
+                        }
+                        Err(_) => {
+                            let _ = child.kill();
+                            let _ = child.wait();
+                            let _ = terminate_pid(pid);
+                            return;
+                        }
+                    }
+                }
+            }
+            Err(_) => {
+                let _ = terminate_pid(pid);
+            }
+        }
     }
     #[cfg(not(windows))]
     {
-        let _ = Command::new("kill").args(["-9", &pid.to_string()]).status();
+        let _ = Command::new("kill")
+            .args(["-9", &pid.to_string()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
     }
 }
 
@@ -130,5 +208,52 @@ impl JobGroup {
         if let Some(j) = &self.job {
             j.terminate();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn kill_tree_terminates_spawned_child_quickly() {
+        let mut child = if cfg!(windows) {
+            let mut c = Command::new("cmd.exe");
+            c.args(["/C", "ping -n 30 127.0.0.1 >nul"]);
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                c.creation_flags(crate::CREATE_NO_WINDOW);
+            }
+            c
+        } else {
+            let mut c = Command::new("sleep");
+            c.arg("30");
+            c
+        }
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn child");
+
+        let pid = child.id();
+        let start = std::time::Instant::now();
+        kill_tree(pid);
+        assert!(start.elapsed() < std::time::Duration::from_secs(5), "kill_tree took too long: {:?}", start.elapsed());
+
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        let exited = loop {
+            match child.try_wait().expect("try_wait") {
+                Some(_) => break true,
+                None if std::time::Instant::now() >= deadline => break false,
+                None => std::thread::sleep(std::time::Duration::from_millis(50)),
+            }
+        };
+        if !exited {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        assert!(exited, "child process {pid} did not terminate after kill_tree");
     }
 }

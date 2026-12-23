@@ -431,7 +431,7 @@ export function AppsWorkspace(): React.JSX.Element {
       const res = await window.workspaceApi.runAppsBatch(act, ids)
       markPending(ids, act, true)
       for (const errMsg of res.errors) {
-        const m = errMsg.match(/^([a-z0-9-]+): (.*)$/)
+        const m = errMsg.match(/^([^\s:]+): (.*)$/)
         if (m) {
           clearPending([m[1]])
           setFailed(m[1], m[2])
@@ -547,6 +547,11 @@ export function AppsWorkspace(): React.JSX.Element {
       return (
         <span className="font-medium inline-flex items-center gap-1.5" style={{ color: 'var(--ok)' }}>
           <span>● Đang chạy</span>
+          {failedMap[a.id] && (
+            <span className="text-[11px]" style={{ color: 'var(--err)' }} title={failedMap[a.id]}>
+              ⚠
+            </span>
+          )}
           {a.autoRestart && <span title="Tự khởi động lại khi sập">↻</span>}
           {a.tunnelUrl && (
             <button
