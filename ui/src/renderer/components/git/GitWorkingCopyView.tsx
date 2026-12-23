@@ -421,8 +421,8 @@ export function GitWorkingCopyView({
                 <button
                   type="button"
                   onClick={onAiAutoResolveAllConflicts}
-                  className="flex items-center gap-1 px-2.5 py-1 rounded-md text-white font-semibold cursor-pointer"
-                  style={{ backgroundColor: 'var(--accent)' }}
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-md text-white glass-primary font-semibold cursor-pointer"
+                  style={{ backgroundColor: 'var(--accent-fill)' }}
                   title="Mở Conflict Resolver và chạy AI tự động hợp nhất tất cả file xung đột"
                 >
                   <Zap className="w-3.5 h-3.5" />
@@ -431,8 +431,8 @@ export function GitWorkingCopyView({
                 <button
                   type="button"
                   onClick={onResolveConflicts}
-                  className="px-2.5 py-1 rounded-md text-white font-semibold cursor-pointer"
-                  style={{ backgroundColor: 'var(--err)' }}
+                  className="px-2.5 py-1 rounded-md text-white glass-primary font-semibold cursor-pointer"
+                  style={{ backgroundColor: 'var(--err-fill)' }}
                 >
                   Giải quyết xung đột ({conflictCount})
                 </button>
@@ -640,9 +640,9 @@ export function GitWorkingCopyView({
                   >
                     {selectedFile.staged ? 'STAGED' : 'UNSTAGED'}
                   </span>
-                  <span className="font-mono truncate">{activeDiff.path}</span>
+                  <span className="font-mono truncate shrink-0 max-w-[70%]" title={activeDiff.path}>{activeDiff.path}</span>
                   {diffMode === 'hunks' && parsedHunks && parsedHunks.hunks.length > 0 && (
-                    <span className="hidden xl:inline text-[10.5px]" style={{ color: 'var(--muted)' }}>
+                    <span className="hidden xl:inline min-w-0 shrink-[99] truncate text-[10.5px]" style={{ color: 'var(--muted)' }}>
                       (Click / Shift+Click vào dòng +/- để Stage hoặc Discard từng dòng)
                     </span>
                   )}
@@ -756,8 +756,8 @@ export function GitWorkingCopyView({
                                     onClick={() =>
                                       void onApplyLines(selectedFile.path, false, 'stage', hunk.index, selectedInHunk, hunk.rawLines)
                                     }
-                                    className="px-2 py-0.5 rounded text-[10.5px] font-semibold text-white cursor-pointer"
-                                    style={{ backgroundColor: 'var(--ok)' }}
+                                    className="px-2 py-0.5 rounded text-[10.5px] font-semibold text-white glass-primary cursor-pointer"
+                                    style={{ backgroundColor: 'var(--ok-fill)' }}
                                   >
                                     Stage {selectedInHunk.length} dòng
                                   </button>
@@ -767,8 +767,8 @@ export function GitWorkingCopyView({
                                     onClick={() =>
                                       void onApplyLines(selectedFile.path, false, 'discard', hunk.index, selectedInHunk, hunk.rawLines)
                                     }
-                                    className="px-2 py-0.5 rounded text-[10.5px] font-semibold text-white cursor-pointer"
-                                    style={{ backgroundColor: 'var(--err)' }}
+                                    className="px-2 py-0.5 rounded text-[10.5px] font-semibold text-white glass-primary cursor-pointer"
+                                    style={{ backgroundColor: 'var(--err-fill)' }}
                                   >
                                     Discard {selectedInHunk.length} dòng
                                   </button>
@@ -781,8 +781,8 @@ export function GitWorkingCopyView({
                                   onClick={() =>
                                     void onApplyLines(selectedFile.path, true, 'unstage', hunk.index, selectedInHunk, hunk.rawLines)
                                   }
-                                  className="px-2 py-0.5 rounded text-[10.5px] font-semibold text-white cursor-pointer"
-                                  style={{ backgroundColor: 'var(--warn)' }}
+                                  className="px-2 py-0.5 rounded text-[10.5px] font-semibold text-white glass-primary cursor-pointer"
+                                  style={{ backgroundColor: 'var(--warn-fill)' }}
                                 >
                                   Unstage {selectedInHunk.length} dòng
                                 </button>
@@ -940,8 +940,7 @@ export function GitWorkingCopyView({
                 </button>
                 {recentMenuOpen && (
                   <div
-                    className="absolute left-0 bottom-full mb-1 w-80 max-h-56 overflow-y-auto rounded-xl border shadow-2xl p-1.5 z-50 space-y-0.5"
-                    style={{ backgroundColor: 'var(--surface-elevated)', borderColor: 'var(--border)' }}
+                    className="absolute left-0 bottom-full mb-1 w-80 max-h-56 overflow-y-auto rounded-xl glass-panel p-1.5 z-50 space-y-0.5"
                   >
                     {recentCommitMessages.map((m, idx) => (
                       <button
@@ -1031,8 +1030,7 @@ export function GitWorkingCopyView({
 
                   {autoMenuOpen && (
                     <div
-                      className="absolute right-0 bottom-full mb-1.5 w-64 rounded-xl border shadow-2xl p-1.5 z-50 space-y-0.5"
-                      style={{ backgroundColor: 'var(--surface-elevated)', borderColor: 'var(--border)' }}
+                      className="absolute right-0 bottom-full mb-1.5 w-64 rounded-xl glass-panel p-1.5 z-50 space-y-0.5"
                     >
                       <button
                         type="button"
@@ -1097,8 +1095,8 @@ export function GitWorkingCopyView({
               data-git-commit-btn="true"
               disabled={busy || !commitDraft.trim() || (!amend && totalStagedCount === 0)}
               onClick={() => void submitCommit()}
-              className="w-full py-2 px-3 rounded-xl text-white font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45"
-              style={{ backgroundColor: 'var(--accent)' }}
+              className="w-full py-2 px-3 rounded-xl text-white glass-primary font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45"
+              style={{ backgroundColor: 'var(--accent-fill)' }}
             >
               <GitCommit className="w-3.5 h-3.5" />
               <span>
@@ -1145,12 +1143,10 @@ export function GitWorkingCopyView({
         createPortal(
           <div
             ref={fileMenuRef}
-            className="fixed z-[140] w-56 rounded-xl border shadow-2xl p-1.5 space-y-0.5 text-xs"
+            className="fixed z-[140] w-56 rounded-xl glass-panel p-1.5 space-y-0.5 text-xs"
             style={{
               left: `${Math.max(8, Math.min(window.innerWidth - 232, fileMenu.x))}px`,
               top: `${Math.max(8, Math.min(window.innerHeight - 250, fileMenu.y))}px`,
-              backgroundColor: 'var(--surface-elevated)',
-              borderColor: 'var(--border)',
               color: 'var(--text)'
             }}
           >

@@ -47,13 +47,13 @@ export const THEMES: Record<ThemeName, ThemePalette> = {
     header: '#FFFFFF',
     border: '#E2E6ED',
     text: '#111827',
-    muted: '#6B7280',
+    muted: '#646A78',
     sel: '#EEF2FF',
     hover: '#F3F4F6',
-    err: '#DC2626',
+    err: '#D32424',
     errBg: 'rgba(220, 38, 38, 0.08)',
-    warn: '#D97706',
-    ok: '#059669',
+    warn: '#A55A05',
+    ok: '#047C57',
     info: '#2563EB'
   },
   modern: {
@@ -65,14 +65,14 @@ export const THEMES: Record<ThemeName, ThemePalette> = {
     header: '#F9FBFF',
     border: '#DCE3EE',
     text: '#0F172A',
-    muted: '#64748B',
+    muted: '#59677C',
     sel: '#E0E7FF',
     hover: '#EFF4FB',
-    err: '#E11D48',
+    err: '#C81A40',
     errBg: 'rgba(225, 29, 72, 0.08)',
-    warn: '#D97706',
-    ok: '#10B981',
-    info: '#0284C7'
+    warn: '#9A5404',
+    ok: '#0A7551',
+    info: '#026CA3'
   },
   atelier: {
     name: 'Atelier Warm',
@@ -83,13 +83,13 @@ export const THEMES: Record<ThemeName, ThemePalette> = {
     header: '#F2EDE2',
     border: '#DFD6C5',
     text: '#23201B',
-    muted: '#736B5E',
+    muted: '#6A6256',
     sel: '#EAE1CF',
     hover: '#F0EAD9',
     err: '#B91C1C',
     errBg: 'rgba(185, 28, 28, 0.08)',
-    warn: '#B45309',
-    ok: '#15803D',
+    warn: '#A04A08',
+    ok: '#137236',
     info: '#1D4ED8'
   },
   aurora: {
@@ -112,10 +112,11 @@ export const THEMES: Record<ThemeName, ThemePalette> = {
   }
 }
 
-export const ACCENTS: Record<AccentName, { name: string; color: string; hover: string; soft: string }> = {
-  indigo: { name: 'Indigo', color: '#6366F1', hover: '#4F46E5', soft: 'rgba(99, 102, 241, 0.16)' },
-  ocean: { name: 'Ocean', color: '#0EA5E9', hover: '#0284C7', soft: 'rgba(14, 165, 233, 0.16)' },
-  teal: { name: 'Teal', color: '#14B8A6', hover: '#0D9488', soft: 'rgba(20, 184, 166, 0.16)' },
-  violet: { name: 'Violet', color: '#8B5CF6', hover: '#7C3AED', soft: 'rgba(139, 92, 246, 0.16)' },
-  graphite: { name: 'Graphite', color: '#64748B', hover: '#475569', soft: 'rgba(100, 116, 139, 0.2)' }
+/** color: swatch; onDark/onLight: readable accent text per scheme, onLight also fills buttons under white text. */
+export const ACCENTS: Record<AccentName, { name: string; color: string; onDark: string; onLight: string; hover: string; soft: string }> = {
+  indigo: { name: 'Indigo', color: '#6366F1', onDark: '#848EF8', onLight: '#4A42D7', hover: '#3F37C0', soft: 'rgba(99, 102, 241, 0.16)' },
+  ocean: { name: 'Ocean', color: '#0EA5E9', onDark: '#38BDF8', onLight: '#036093', hover: '#034F78', soft: 'rgba(14, 165, 233, 0.16)' },
+  teal: { name: 'Teal', color: '#14B8A6', onDark: '#2DD4BF', onLight: '#0D655F', hover: '#0A524D', soft: 'rgba(20, 184, 166, 0.16)' },
+  violet: { name: 'Violet', color: '#8B5CF6', onDark: '#A78BFA', onLight: '#6D33D1', hover: '#5B28B4', soft: 'rgba(139, 92, 246, 0.16)' },
+  graphite: { name: 'Graphite', color: '#64748B', onDark: '#94A3B8', onLight: '#475569', hover: '#374151', soft: 'rgba(100, 116, 139, 0.2)' }
 }

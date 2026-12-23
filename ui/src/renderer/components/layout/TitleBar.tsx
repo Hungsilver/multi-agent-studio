@@ -15,8 +15,7 @@ export function TitleBar(): React.JSX.Element {
 
   return (
     <header
-      className="app-drag h-10 shrink-0 flex items-center justify-between px-3 border-b select-none"
-      style={{ backgroundColor: 'var(--header)', borderColor: 'var(--border)' }}
+      className="app-drag h-10 shrink-0 flex items-center justify-between px-3 select-none"
     >
       <div className="flex items-center gap-2">
         <button
@@ -53,10 +52,10 @@ export function TitleBar(): React.JSX.Element {
       <button
         type="button"
         onClick={() => setCommandPaletteOpen(true)}
-        className="app-no-drag flex items-center gap-2 px-3 py-1 rounded-md text-xs border transition-colors cursor-pointer"
+        className="app-no-drag flex items-center gap-2 px-3 py-1 rounded-full text-xs border transition-colors cursor-pointer"
         style={{
-          backgroundColor: 'var(--surface)',
-          borderColor: 'var(--border)',
+          backgroundColor: 'var(--glass)',
+          borderColor: 'var(--glass-line)',
           color: 'var(--muted)'
         }}
       >
@@ -76,8 +75,8 @@ export function TitleBar(): React.JSX.Element {
             type="button"
             disabled={updatePhase === 'installing'}
             onClick={() => void installUpdate()}
-            className="px-2.5 py-1 mr-1 rounded-md text-xs font-medium cursor-pointer disabled:opacity-60"
-            style={{ backgroundColor: 'var(--accent)', color: '#fff' }}
+            className="px-2.5 py-1 mr-1 rounded-full text-xs font-medium cursor-pointer disabled:opacity-60 glass-primary"
+            style={{ backgroundColor: 'var(--accent-fill)', color: '#fff' }}
             title={`Phiên bản ${updateVersion} đã sẵn sàng`}
           >
             {updatePhase === 'installing' ? 'Đang cập nhật…' : 'Khởi động lại để cập nhật'}

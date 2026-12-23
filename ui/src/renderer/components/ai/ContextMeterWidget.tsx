@@ -62,16 +62,18 @@ export function ContextMeterWidget({
   )
 
   const effectiveModel = session.model || getDefaultModelForProvider(cliStatuses, session.provider).model || ''
+  const contextWindow = cliStatuses.find((s) => s.provider === session.provider)?.contextWindows?.[effectiveModel]
   const usage = useMemo(
     () =>
       estimateSessionContextUsage({
         provider: session.provider,
         model: effectiveModel,
+        contextWindow,
         turns,
         memory,
         activeSkillsChars
       }),
-    [session.provider, effectiveModel, turns, memory, activeSkillsChars]
+    [session.provider, effectiveModel, contextWindow, turns, memory, activeSkillsChars]
   )
 
   const barColor = severityColor(usage.severity)
@@ -196,13 +198,11 @@ export function ContextMeterWidget({
           <div
             role="tooltip"
             data-context-tooltip="true"
-            className="fixed z-[125] rounded-xl border px-3 py-2 shadow-2xl pointer-events-none space-y-1 text-xs"
+            className="fixed z-[125] rounded-xl glass-panel px-3 py-2 pointer-events-none space-y-1 text-xs"
             style={{
               top: `${tooltipCoords.top}px`,
               left: `${tooltipCoords.left}px`,
               width: '246px',
-              backgroundColor: 'var(--surface-elevated)',
-              borderColor: 'var(--border)',
               color: 'var(--text)'
             }}
           >
@@ -229,13 +229,11 @@ export function ContextMeterWidget({
             role="dialog"
             aria-label="Chi tiết cửa sổ ngữ cảnh & Compact"
             data-context-popover="true"
-            className="fixed z-[125] rounded-2xl border shadow-2xl p-3.5 space-y-3 text-xs"
+            className="fixed z-[125] rounded-2xl glass-panel p-3.5 space-y-3 text-xs"
             style={{
               top: `${popoverCoords.top}px`,
               left: `${popoverCoords.left}px`,
               width: `${popoverCoords.width}px`,
-              backgroundColor: 'var(--surface-elevated)',
-              borderColor: 'var(--border)',
               color: 'var(--text)'
             }}
           >
@@ -292,8 +290,8 @@ export function ContextMeterWidget({
               data-compact-now-btn="true"
               disabled={compacting || session.status === 'running' || usage.activeTurnsCount === 0}
               onClick={() => void handleManualCompact()}
-              className="w-full flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-semibold text-white cursor-pointer disabled:opacity-45 transition-opacity"
-              style={{ backgroundColor: 'var(--accent)' }}
+              className="w-full flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-semibold text-white glass-primary cursor-pointer disabled:opacity-45 transition-opacity"
+              style={{ backgroundColor: 'var(--accent-fill)' }}
             >
               <Minimize2 className="w-3.5 h-3.5" />
               <span>

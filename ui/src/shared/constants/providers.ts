@@ -9,7 +9,6 @@ export interface ProviderMetadata {
   executable: string
   packageName: string
   installCommand: string
-  presetModels: string[]
   supportsEffort: boolean
   supportsImageFlag: boolean
   description: string
@@ -25,7 +24,6 @@ export const PROVIDERS: Record<ProviderId, ProviderMetadata> = {
     executable: 'claude',
     packageName: '@anthropic-ai/claude-code',
     installCommand: 'npm install -g @anthropic-ai/claude-code@latest',
-    presetModels: ['sonnet', 'opus', 'haiku'],
     supportsEffort: false,
     supportsImageFlag: false,
     description: 'Anthropic Claude Code CLI — mạnh về phân tích codebase lớn và sửa code chuẩn xác.'
@@ -39,7 +37,6 @@ export const PROVIDERS: Record<ProviderId, ProviderMetadata> = {
     executable: 'codex',
     packageName: '@openai/codex',
     installCommand: 'npm install -g @openai/codex@latest',
-    presetModels: ['gpt-6-luna', 'gpt-5.6-terra', 'gpt-5.6-luna'],
     supportsEffort: false,
     supportsImageFlag: true,
     description: 'OpenAI Codex CLI — tối ưu tốc độ sửa code, sandbox Windows & review code.'
@@ -53,19 +50,9 @@ export const PROVIDERS: Record<ProviderId, ProviderMetadata> = {
     executable: 'agy',
     packageName: 'antigravity-cli',
     installCommand: 'irm https://antigravity.google/cli/install.ps1 | iex',
-    presetModels: [
-      'gemini-4-neon-high',
-      'gemini-4-neon-medium',
-      'gemini-4-carbon-high',
-      'gemini-pro-orchestrator-neon',
-      'gemini-pro-orchestrator',
-      'gemini-4-carbon-medium',
-      'claude-opus-5-5-high',
-      'claude-sonnet-5-5-high'
-    ],
     supportsEffort: true,
     supportsImageFlag: false,
-    description: 'Google Antigravity CLI (agy) — hỗ trợ đa model Gemini 4 / Claude / Reasoning effort & subagents.'
+    description: 'Google Antigravity CLI (agy) — hỗ trợ đa model Gemini / Reasoning effort & subagents.'
   }
 }
 

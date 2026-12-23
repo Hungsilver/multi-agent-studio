@@ -21,11 +21,12 @@ import type { AiAttachment, EffortLevel, PermissionMode } from '@shared/types/ai
 import { useAiStore } from '../../stores/useAiStore'
 import { normalizeGitDirKey, useGitStore } from '../../stores/useGitStore'
 import { useGovernanceStore } from '../../stores/useGovernanceStore'
-import { getDefaultModelForProvider, getModelsForProvider, useSettingsStore } from '../../stores/useSettingsStore'
+import { availableModel, getDefaultModelForProvider, getModelsForProvider, useSettingsStore } from '../../stores/useSettingsStore'
 import { CustomSelect } from '../common/CustomSelect'
 import { ContextMeterWidget } from './ContextMeterWidget'
 import { OrchestratorWidget } from './OrchestratorWidget'
 import { QuotaRingWidget } from './QuotaRingWidget'
+import { askConfirm } from '../../lib/confirm'
 
 const MODE_LABELS: Record<PermissionMode, { label: string; desc: string }> = {
   plan: { label: 'Chỉ đọc (Plan)', desc: 'Phân tích & lập kế hoạch, không sửa file' },
@@ -284,8 +285,9 @@ export function SmartComposer({ sessionId, compact = false, onFocusPane }: Smart
       return
     }
     if (session.permissionMode === 'full') {
-      const ok = window.confirm(
-        `Chế độ Toàn quyền: ${provMeta.name} được phép sửa file và chạy mọi lệnh shell trong\n${workDir}\n\nTiếp tục?`
+      const ok = await askConfirm(
+        `Chế độ Toàn quyền: ${provMeta.name} được phép sửa file và chạy mọi lệnh shell trong\n${workDir}\n\nTiếp tục?`,
+        { danger: true, confirmLabel: 'Tiếp tục' }
       )
       if (!ok) return
     }
@@ -298,7 +300,13 @@ export function SmartComposer({ sessionId, compact = false, onFocusPane }: Smart
         sessionId: session.id,
         prompt: text || 'Hãy kiểm tra các tệp đã đính kèm.',
         attachments: toSend,
-        orchestrator: orchestratorConfig.enabled ? orchestratorConfig : undefined
+        orchestrator: orchestratorConfig.enabled
+          ? {
+              ...orchestratorConfig,
+              plannerModel: availableModel(cliStatuses, orchestratorConfig.plannerProvider, orchestratorConfig.plannerModel),
+              executorModel: availableModel(cliStatuses, orchestratorConfig.executorProvider, orchestratorConfig.executorModel)
+            }
+          : undefined
       })
     } catch (err) {
       setDraft(session.id, text)
@@ -427,8 +435,7 @@ export function SmartComposer({ sessionId, compact = false, onFocusPane }: Smart
         {/* @file / @diff Popover */}
         {atMenuOpen && (
           <div
-            className="absolute bottom-full left-0 mb-2 w-[420px] max-h-64 overflow-y-auto rounded-xl border shadow-2xl p-1.5 z-30"
-            style={{ backgroundColor: 'var(--surface-elevated)', borderColor: 'var(--border)' }}
+            className="absolute bottom-full left-0 mb-2 w-[420px] max-h-64 overflow-y-auto rounded-xl glass-panel p-1.5 z-30"
           >
             <div className="px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-wide flex items-center justify-between" style={{ color: 'var(--muted)' }}>
               <span>Đính kèm ngữ cảnh (@)</span>
@@ -464,8 +471,7 @@ export function SmartComposer({ sessionId, compact = false, onFocusPane }: Smart
         {/* /slash Popover */}
         {slashMenuOpen && (
           <div
-            className="absolute bottom-full left-0 mb-2 w-[450px] max-h-72 overflow-y-auto rounded-xl border shadow-2xl p-1.5 z-30"
-            style={{ backgroundColor: 'var(--surface-elevated)', borderColor: 'var(--border)' }}
+            className="absolute bottom-full left-0 mb-2 w-[450px] max-h-72 overflow-y-auto rounded-xl glass-panel p-1.5 z-30"
           >
             {slashOptions.map((opt, idx) => (
               <button
@@ -500,7 +506,7 @@ export function SmartComposer({ sessionId, compact = false, onFocusPane }: Smart
 
         {/* Composer Box */}
         <div
-          className="rounded-2xl border p-3 shadow-lg transition-colors"
+          className="rounded-2xl border glass-card p-3 shadow-lg transition-colors"
           style={{
             backgroundColor: 'var(--surface)',
             borderColor: orchestratorConfig.enabled ? 'color-mix(in srgb, var(--accent) 55%, var(--border))' : 'var(--border)'
@@ -688,8 +694,8 @@ export function SmartComposer({ sessionId, compact = false, onFocusPane }: Smart
               <button
                 type="button"
                 onClick={() => void stopRun(session.id)}
-                className="ml-auto shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-white cursor-pointer"
-                style={{ backgroundColor: 'var(--err)' }}
+                className="ml-auto shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-white glass-primary cursor-pointer"
+                style={{ backgroundColor: 'var(--err-fill)' }}
               >
                 <Square className="w-3.5 h-3.5 fill-current" />
                 <span>Dừng</span>
@@ -699,8 +705,8 @@ export function SmartComposer({ sessionId, compact = false, onFocusPane }: Smart
                 type="button"
                 disabled={sending || (!prompt.trim() && attachments.length === 0)}
                 onClick={() => void handleSend()}
-                className="ml-auto shrink-0 flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold text-white cursor-pointer disabled:opacity-40 transition-opacity"
-                style={{ backgroundColor: 'var(--accent)' }}
+                className="ml-auto shrink-0 flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold text-white glass-primary cursor-pointer disabled:opacity-40 transition-opacity"
+                style={{ backgroundColor: 'var(--accent-fill)' }}
               >
                 <ArrowUp className="w-3.5 h-3.5" />
                 <span>Gửi</span>

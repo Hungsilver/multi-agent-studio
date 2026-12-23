@@ -69,14 +69,14 @@ export function SettingsView(): React.JSX.Element {
     <div className="flex-1 overflow-y-auto p-6">
       <div className="max-w-4xl mx-auto space-y-6 text-xs">
         <div className="flex items-center gap-2.5">
-          <Settings className="w-5 h-5" style={{ color: 'var(--accent)' }} />
+          <Settings className="glass-icon w-4 h-4" style={{ color: 'var(--accent)' }} />
           <h1 className="text-base font-semibold">Multi-Agent Studio — Cài đặt &amp; Chẩn đoán CLI</h1>
         </div>
 
         {/* Version & Updates */}
         <section
-          className="p-4 rounded-xl border space-y-3"
-          style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+          className="p-4 rounded-xl border glass-card space-y-3"
+          style={{ backgroundColor: 'var(--glass)', borderColor: 'var(--border)' }}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
@@ -179,8 +179,8 @@ export function SettingsView(): React.JSX.Element {
 
         {/* Themes & Accents */}
         <section
-          className="p-4 rounded-xl border space-y-4"
-          style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+          className="p-4 rounded-xl border glass-card space-y-4"
+          style={{ backgroundColor: 'var(--glass)', borderColor: 'var(--border)' }}
         >
           <div className="font-semibold text-sm">Giao diện &amp; Màu nhấn</div>
 
@@ -195,7 +195,7 @@ export function SettingsView(): React.JSX.Element {
                     key={tKey}
                     type="button"
                     onClick={() => void updateSettings({ theme: tKey })}
-                    className="p-2.5 rounded-xl border text-left space-y-1.5 cursor-pointer"
+                    className="p-2.5 rounded-xl border bg-none text-left space-y-1.5 cursor-pointer"
                     style={{
                       backgroundColor: t.bg,
                       color: t.text,
@@ -241,8 +241,8 @@ export function SettingsView(): React.JSX.Element {
 
         {/* AI Preferences & Notifications */}
         <section
-          className="p-4 rounded-xl border space-y-3"
-          style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+          className="p-4 rounded-xl border glass-card space-y-3"
+          style={{ backgroundColor: 'var(--glass)', borderColor: 'var(--border)' }}
         >
           <div className="font-semibold text-sm">Cấu hình AI &amp; Thông báo</div>
 
@@ -269,8 +269,8 @@ export function SettingsView(): React.JSX.Element {
 
         {/* CLI Diagnostics */}
         <section
-          className="p-4 rounded-xl border space-y-3"
-          style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+          className="p-4 rounded-xl border glass-card space-y-3"
+          style={{ backgroundColor: 'var(--glass)', borderColor: 'var(--border)' }}
         >
           <div className="flex items-center justify-between">
             <div>

@@ -33,8 +33,8 @@ export function GitAiSettingsPopover({
 
   return (
     <div
-      className="w-80 rounded-xl border shadow-2xl p-3 space-y-3 text-xs"
-      style={{ backgroundColor: 'var(--surface-elevated)', borderColor: 'var(--border)', color: 'var(--text)' }}
+      className="w-80 rounded-xl glass-panel p-3 space-y-3 text-xs"
+      style={{ color: 'var(--text)' }}
       onMouseDown={(e) => e.stopPropagation()}
     >
       <div className="flex items-center justify-between">
@@ -178,13 +178,13 @@ export function AiCommitPreviewModal({
   }, [result.fullMessage])
 
   return (
-    <div className="fixed inset-0 z-[135] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-[135] flex items-center justify-center glass-scrim p-4" onClick={onClose}>
       <div
         role="dialog"
         aria-label="Xác nhận AI Auto Commit"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg rounded-2xl border shadow-2xl p-5 space-y-4 text-xs"
-        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
+        className="w-full max-w-lg rounded-2xl glass-panel p-5 space-y-4 text-xs"
+        style={{ color: 'var(--text)' }}
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 font-semibold text-sm">
@@ -274,8 +274,8 @@ export function AiCommitPreviewModal({
                 setBusy(true)
                 void onConfirm(message.trim(), { pushAfter, stageAll: needsStageAll }).finally(() => setBusy(false))
               }}
-              className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-white font-semibold cursor-pointer disabled:opacity-50"
-              style={{ backgroundColor: 'var(--accent)' }}
+              className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-white glass-primary font-semibold cursor-pointer disabled:opacity-50"
+              style={{ backgroundColor: 'var(--accent-fill)' }}
             >
               <GitCommit className="w-3.5 h-3.5" />
               <span>{busy ? 'Đang commit…' : 'Xác nhận Commit'}</span>
@@ -309,12 +309,12 @@ export function AiSplitCommitModal({
   const enabledCount = items.filter((g) => g.enabled && g.message.trim() && g.files.length > 0).length
 
   return (
-    <div className="fixed inset-0 z-[135] flex items-center justify-center bg-black/65 backdrop-blur-sm p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-[135] flex items-center justify-center glass-scrim p-4" onClick={onClose}>
       <div
         role="dialog"
         aria-label="AI Chia nhóm Atomic Commits"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-3xl max-h-[85vh] rounded-2xl border shadow-2xl flex flex-col overflow-hidden text-xs"
+        className="w-full max-w-3xl max-h-[85vh] rounded-2xl border glass-card shadow-2xl flex flex-col overflow-hidden text-xs"
         style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
       >
         <div
@@ -451,8 +451,8 @@ export function AiSplitCommitModal({
                     .then((res) => setExecResult(res))
                     .finally(() => setBusy(false))
                 }}
-                className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-white font-semibold cursor-pointer disabled:opacity-50"
-                style={{ backgroundColor: 'var(--accent)' }}
+                className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-white glass-primary font-semibold cursor-pointer disabled:opacity-50"
+                style={{ backgroundColor: 'var(--accent-fill)' }}
               >
                 <GitCommit className="w-3.5 h-3.5" />
                 <span>{busy ? 'Đang thực thi…' : `Thực thi ${enabledCount} Commit`}</span>

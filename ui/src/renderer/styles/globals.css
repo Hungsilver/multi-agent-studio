@@ -1,23 +1,167 @@
 @import "tailwindcss";
 
+@theme {
+  --radius-md: 0.5rem;
+  --radius-lg: 0.625rem;
+  --radius-xl: 0.875rem;
+  --radius-2xl: 1.25rem;
+}
+
 :root {
   --bg: #0E1117;
   --surface: #161B22;
   --surface-elevated: #1C222B;
-  --header: #12161E;
+  --header-solid: #12161E;
   --border: #272E3A;
   --text: #E6EDF3;
   --muted: #8B949E;
   --sel: #1F2A3A;
   --hover: #1D2430;
-  --accent: #6366F1;
-  --accent-hover: #4F46E5;
+  --accent: #848EF8;
+  --accent-fill: #4A42D7;
+  --accent-hover: #3F37C0;
   --accent-soft: rgba(99, 102, 241, 0.16);
   --err: #F87171;
   --err-bg: rgba(248, 113, 113, 0.12);
   --warn: #FBBF24;
   --ok: #34D399;
   --info: #60A5FA;
+
+  /* Fills that carry white text in every theme */
+  --ok-fill: #047857;
+  --err-fill: #C81E1E;
+  --warn-fill: #A34A07;
+  --info-fill: #1D4ED8;
+
+  /* Glass: bars and cards are only translucent, floating panels also blur */
+  --header: color-mix(in srgb, var(--header-solid) 60%, transparent);
+  --glass: color-mix(in srgb, var(--surface) 62%, transparent);
+  --glass-float: color-mix(in srgb, var(--surface-elevated) 80%, transparent);
+  --glass-content: color-mix(in srgb, var(--bg) 78%, transparent);
+  --glass-blur: blur(28px) saturate(180%);
+  --glass-edge: rgba(255, 255, 255, 0.16);
+  --glass-line: rgba(255, 255, 255, 0.1);
+  --glass-sheen: rgba(255, 255, 255, 0.06);
+  --glass-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), 0 4px 14px rgba(0, 0, 0, 0.3);
+  --glass-scrim: rgba(0, 0, 0, 0.5);
+  --ambient: 34%;
+  color-scheme: dark;
+}
+
+:root[data-scheme='light'] {
+  --glass-float: color-mix(in srgb, var(--surface-elevated) 88%, transparent);
+  --glass-edge: rgba(255, 255, 255, 0.95);
+  --glass-line: rgba(15, 23, 42, 0.12);
+  --glass-sheen: rgba(255, 255, 255, 0.7);
+  --glass-shadow: 0 24px 60px rgba(15, 23, 42, 0.2), 0 4px 14px rgba(15, 23, 42, 0.1);
+  --glass-scrim: rgba(15, 23, 42, 0.3);
+  --ambient: 20%;
+  color-scheme: light;
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root {
+    --header: var(--header-solid);
+    --glass: var(--surface);
+    --glass-content: var(--bg);
+    --glass-blur: none;
+  }
+  :root,
+  :root[data-scheme='light'] {
+    --glass-float: var(--surface-elevated);
+    --glass-line: var(--border);
+    --ambient: 0%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Spinners stay: they are the only sign that work is in progress. */
+  *:not(.animate-spin),
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Tailwind v4 defaults borders to currentColor, which drew bright divide-y lines. */
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--border);
+  }
+}
+
+@layer components {
+  .app-backdrop {
+    background:
+      radial-gradient(70vw 60vh at 0% 0%, color-mix(in srgb, var(--accent) var(--ambient), transparent), transparent 75%),
+      radial-gradient(60vw 70vh at 100% 100%, color-mix(in srgb, var(--info) var(--ambient), transparent), transparent 75%),
+      var(--bg);
+  }
+
+  .glass-bar,
+  .glass-content {
+    border: 1px solid var(--glass-line);
+    background-color: var(--header);
+    box-shadow: inset 0 1px 0 var(--glass-edge);
+  }
+
+  .glass-content {
+    background-color: var(--glass-content);
+  }
+
+  .glass-card {
+    box-shadow: inset 0 1px 0 var(--glass-edge);
+  }
+
+  .glass-panel {
+    border: 1px solid var(--glass-line);
+    background-color: var(--glass-float);
+    background-image: linear-gradient(180deg, var(--glass-sheen), transparent 5rem);
+    backdrop-filter: var(--glass-blur);
+    box-shadow: inset 0 1px 0 var(--glass-edge), var(--glass-shadow);
+    animation: module-loading-in 0.14s ease-out;
+  }
+
+  .glass-scrim {
+    background-color: var(--glass-scrim);
+  }
+
+  .glass-active,
+  .glass-icon {
+    background-color: var(--accent-soft);
+    box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+
+  .glass-icon {
+    box-sizing: content-box !important;
+    flex-shrink: 0;
+    padding: 5px;
+    border-radius: 9px;
+  }
+
+  button:where(.border) {
+    background-image: linear-gradient(180deg, var(--glass-sheen), transparent);
+    box-shadow: inset 0 1px 0 var(--glass-sheen);
+  }
+
+  .glass-primary {
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.14), transparent 60%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 1px 3px rgba(0, 0, 0, 0.25);
+  }
+
+  /* One line weight for every icon, whatever its size */
+  .lucide {
+    flex-shrink: 0;
+    stroke-width: 1.4px;
+  }
+
+  .lucide > * {
+    vector-effect: non-scaling-stroke;
+  }
 }
 
 * {

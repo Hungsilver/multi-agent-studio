@@ -12,11 +12,13 @@ import type {
 } from '@shared/types/database'
 import postgresLogo from '../../assets/postgresql.png'
 import { ensureMonacoSetup } from '../../lib/monaco-setup'
+import { THEMES } from '@shared/constants/themes'
 import { formatIpcError } from '../../lib/os-actions'
 import { useSettingsStore } from '../../stores/useSettingsStore'
 import { parsePostgresUrl } from './postgres-url'
 import { ROW_COMMANDS, statementCommands } from './sql-commands'
 import { registerSqlCompletion, setSqlCompletionRelations } from './sql-completion'
+import { askConfirm } from '../../lib/confirm'
 
 const initialConnection: PostgresConnectionInput = {
   host: 'localhost', port: 5432, database: 'postgres', user: 'postgres', password: '', ssl: false
@@ -24,7 +26,7 @@ const initialConnection: PostgresConnectionInput = {
 const starterSql = 'SELECT current_database(), current_user;'
 const fieldClass = 'mt-1 w-full rounded border border-[var(--border)] bg-[var(--bg)] px-2.5 py-2 text-sm outline-none focus:border-[var(--accent)]'
 const buttonClass = 'btn-ghost inline-flex items-center justify-center gap-1.5 rounded border border-[var(--border)] px-2.5 py-1.5 text-xs disabled:opacity-50'
-const primaryClass = 'inline-flex items-center justify-center gap-1.5 rounded bg-[var(--accent)] px-3 py-2 text-xs font-medium text-white hover:bg-[var(--accent-hover)] disabled:opacity-50'
+const primaryClass = 'inline-flex items-center justify-center gap-1.5 rounded glass-primary bg-[var(--accent-fill)] px-3 py-2 text-xs font-medium text-white hover:bg-[var(--accent-hover)] disabled:opacity-50'
 
 const profilesKey = 'multi-agent-studio.postgres-profiles'
 const savedPasswordMask = '••••••••'
@@ -117,7 +119,7 @@ function ConnectionForm({ busy, profile, template, onSubmit }: {
   }
 
   return (
-    <form onSubmit={submit} className="w-full max-w-xl rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5" autoComplete="off">
+    <form onSubmit={submit} className="w-full max-w-xl rounded-xl border glass-card border-[var(--border)] bg-[var(--glass)] p-5" autoComplete="off">
       <div className="mb-5 flex items-center gap-3">
         <div className="rounded-lg bg-[var(--accent-soft)] p-2.5"><img src={postgresLogo} alt="" className="size-5 object-contain" /></div>
         <h2 className="text-base font-semibold">Kết nối PostgreSQL</h2>
@@ -443,7 +445,7 @@ export function DatabaseWorkspace({ visible }: { visible: boolean }): React.JSX.
       } catch (err) {
         if ((err as { code?: string })?.code !== 'TX_OPEN') throw err
         const name = conns.find((c) => c.id === id)?.database ?? ''
-        if (!window.confirm(`Kết nối "${name}" còn transaction chưa COMMIT. Ngắt kết nối sẽ ROLLBACK toàn bộ thay đổi chưa lưu. Tiếp tục?`)) return
+        if (!(await askConfirm(`Kết nối "${name}" còn transaction chưa COMMIT. Ngắt kết nối sẽ ROLLBACK toàn bộ thay đổi chưa lưu. Tiếp tục?`, { danger: true, confirmLabel: 'Ngắt kết nối' }))) return
         await window.workspaceApi.disconnectPostgres(id, true)
       }
       const rest = conns.filter((c) => c.id !== id)
@@ -529,7 +531,7 @@ export function DatabaseWorkspace({ visible }: { visible: boolean }): React.JSX.
       <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[var(--border)] bg-[var(--header)] px-4 py-2.5">
         {showWorkspace
           ? <img src={postgresLogo} alt="PostgreSQL" className="size-4 object-contain" />
-          : <Database className="h-4 w-4 text-[var(--accent)]" aria-hidden="true" />}
+          : <Database className="glass-icon h-4 w-4 text-[var(--accent)]" aria-hidden="true" />}
         <h1 className="text-sm font-semibold">Database</h1>
         {showWorkspace && <>
           <span className="max-w-full truncate text-xs text-[var(--ok)]" title={`${active.user}@${active.host}:${active.port}/${active.database}`}>
@@ -602,8 +604,8 @@ export function DatabaseWorkspace({ visible }: { visible: boolean }): React.JSX.
                   {open && <span className="size-1.5 shrink-0 rounded-full bg-[var(--ok)]" title="Đang mở" />}
                 </button>
                 <button type="button" className="btn-ghost rounded p-1.5 opacity-60 group-hover:opacity-100" title="Xóa kết nối đã lưu" aria-label={`Xóa kết nối đã lưu ${saved.database}`}
-                  onClick={() => {
-                    if (!window.confirm(`Xóa kết nối đã lưu "${saved.database} · ${saved.user}@${saved.host}:${saved.port}"${saved.credential ? ' và mật khẩu đã lưu' : ''}?`)) return
+                  onClick={async () => {
+                    if (!(await askConfirm(`Xóa kết nối đã lưu "${saved.database} · ${saved.user}@${saved.host}:${saved.port}"${saved.credential ? ' và mật khẩu đã lưu' : ''}?`, { danger: true, confirmLabel: 'Xóa' }))) return
                     storeProfiles(profiles.filter(({ id }) => id !== saved.id))
                     if (saved.credential) void window.workspaceApi.forgetPostgresPassword(saved.credential).catch(() => {})
                     if (profile?.id === saved.id) setProfile(null)
@@ -711,7 +713,7 @@ export function DatabaseWorkspace({ visible }: { visible: boolean }): React.JSX.
                   )}
                 </div>
                 <div className="min-h-0 flex-1">
-                  <Editor height="100%" language="sql" theme={theme === 'light' ? 'light' : 'vs-dark'} value={view.sql}
+                  <Editor height="100%" language="sql" theme={THEMES[theme]?.isDark === false ? 'light' : 'vs-dark'} value={view.sql}
                     onMount={(instance, monaco) => { sqlEditor.current = instance; registerSqlCompletion(monaco) }}
                     onChange={(value) => patchView(active.id, { sql: value ?? '' })}
                     options={{ ariaLabel: 'Câu lệnh SQL', minimap: { enabled: false }, scrollBeyondLastLine: false, fontSize: 13, wordWrap: 'on' }} />

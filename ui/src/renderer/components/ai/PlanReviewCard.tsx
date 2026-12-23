@@ -57,8 +57,8 @@ export function PlanReviewCard({
           type="button"
           disabled={disabled}
           onClick={onApproveAndExecute}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white transition-opacity disabled:opacity-40 cursor-pointer"
-          style={{ backgroundColor: 'var(--accent)' }}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white glass-primary transition-opacity disabled:opacity-40 cursor-pointer"
+          style={{ backgroundColor: 'var(--accent-fill)' }}
         >
           <Play className="w-3.5 h-3.5" />
           <span>{executorLabel ? `Duyệt & Thực thi (${executorLabel})` : 'Duyệt & Thực thi'}</span>

@@ -233,7 +233,7 @@ export function InspectorContainer({ workDir, onRequestWorktreeMerge }: Inspecto
         onMouseDown={startResize}
         onDoubleClick={() => setInspectorWidth(400, activeWsTab.id)}
         className="w-1 shrink-0 cursor-col-resize hover:bg-indigo-500/50 transition-colors"
-        style={{ backgroundColor: 'var(--border)' }}
+        style={{ backgroundColor: 'var(--glass-line)' }}
         title="Kéo để chỉnh độ rộng Inspector (Double-click đặt lại 400px)"
       />}
 
@@ -241,7 +241,7 @@ export function InspectorContainer({ workDir, onRequestWorktreeMerge }: Inspecto
         aria-label="Dynamic Inspector"
         data-inspector-overlay={overlay || undefined}
         className={`shrink-0 flex flex-col min-h-0 border-l ${overlay ? 'absolute right-0 top-0 bottom-0 z-30 shadow-2xl' : ''}`}
-        style={{ width: `${effectiveWidth}px`, backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+        style={{ width: `${effectiveWidth}px`, backgroundColor: overlay ? 'var(--surface)' : 'var(--glass)', borderColor: 'var(--border)' }}
       >
         {/* Dynamic Inspector Tab Bar */}
         <div
@@ -330,13 +330,11 @@ export function InspectorContainer({ workDir, onRequestWorktreeMerge }: Inspecto
                     ref={addMenuRef}
                     role="menu"
                     aria-label="Thêm tab Inspector"
-                    className="fixed rounded-xl border shadow-2xl p-1.5 z-[120] space-y-1 text-xs max-h-[72vh] overflow-y-auto"
+                    className="fixed rounded-xl glass-panel p-1.5 z-[120] space-y-1 text-xs max-h-[72vh] overflow-y-auto"
                     style={{
                       top: addMenuPos.top,
                       left: addMenuPos.left,
                       width: addMenuPos.width,
-                      backgroundColor: 'var(--surface-elevated)',
-                      borderColor: 'var(--border)',
                       color: 'var(--text)'
                     }}
                   >
@@ -440,8 +438,8 @@ export function InspectorContainer({ workDir, onRequestWorktreeMerge }: Inspecto
               <button
                 type="button"
                 onClick={() => setAddMenuOpen(true)}
-                className="px-3 py-1.5 rounded-lg text-white font-medium cursor-pointer"
-                style={{ backgroundColor: 'var(--accent)' }}
+                className="px-3 py-1.5 rounded-lg text-white glass-primary font-medium cursor-pointer"
+                style={{ backgroundColor: 'var(--accent-fill)' }}
               >
                 + Mở công cụ
               </button>

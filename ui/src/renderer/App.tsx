@@ -36,7 +36,7 @@ const SettingsView = lazy(() => loaders.settings().then((m) => ({ default: m.Set
 /** Shown while a module chunk loads; fades in late so fast loads never flash it. */
 function ModuleLoading(): React.JSX.Element {
   return (
-    <div role="status" className="flex-1 flex items-center justify-center gap-2 text-xs module-loading" style={{ backgroundColor: 'var(--bg)', color: 'var(--muted)' }}>
+    <div role="status" className="flex-1 flex items-center justify-center gap-2 text-xs module-loading" style={{ color: 'var(--muted)' }}>
       <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
       Đang tải…
     </div>
@@ -408,7 +408,7 @@ export function App(): React.JSX.Element {
                     }}
                     onDoubleClick={() => useWorkspaceTabsStore.getState().setSidebarWidth(256)}
                     className="w-1 shrink-0 cursor-col-resize hover:bg-indigo-500/50 transition-colors"
-                    style={{ backgroundColor: 'var(--border)' }}
+                    style={{ backgroundColor: 'var(--glass-line)' }}
                     title="Kéo để chỉnh độ rộng Sidebar (Double-click đặt lại 256px)"
                   />
                 </>

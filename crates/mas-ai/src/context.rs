@@ -245,13 +245,18 @@ pub fn context_limit(p: ProviderId, model: &str) -> u64 {
     let m = model.to_lowercase();
     match p {
         ProviderId::Claude => {
-            if m.contains("1m") {
-                1_000_000
-            } else {
+            // Claude 4.5 and older; everything since has 1M.
+            if ["-4-5", "-4-1", "-4-2025"].iter().any(|v| m.contains(v)) {
                 200_000
+            } else {
+                1_000_000
             }
         }
-        ProviderId::Codex => 256_000,
+        ProviderId::Codex => {
+            let home = crate::cli::codex_home();
+            let model = if model.is_empty() { crate::cli::codex_config_model(&home).unwrap_or_default() } else { model.to_string() };
+            crate::cli::codex_context_windows(&home).get(&model).copied().unwrap_or(272_000)
+        }
         ProviderId::Agy => {
             if m.contains("claude") {
                 200_000
@@ -295,7 +300,12 @@ pub fn estimate_usage(p: ProviderId, model: &str, turns: &[Turn], memory: &Memor
     let used = match last_reported {
         Some(i) => {
             let t = active[i];
-            let mut h = (t.input_tokens.unwrap_or(0) + t.output_tokens.unwrap_or(0)) as u64;
+            // The last model call's size: input_tokens sums every call in a tool-using turn.
+            let last_call = t.events.iter().rev().find_map(|e| match &e.event {
+                AgentEvent::TurnComplete { context_tokens, .. } => *context_tokens,
+                _ => None,
+            });
+            let mut h = last_call.unwrap_or((t.input_tokens.unwrap_or(0) + t.output_tokens.unwrap_or(0)) as u64);
             for t in &active[i + 1..] {
                 h += tok(turn_chars(t));
             }
@@ -379,10 +389,22 @@ mod tests {
         assert_eq!(p.compacted_up_to_turn_index, Some(2));
         assert!(p.summary.unwrap().contains("#1 (claude): Build login [1 tools] → Done the login"));
         assert_eq!(p.key_files.unwrap(), vec!["src/a.ts".to_string()]);
-        let u = estimate_usage(ProviderId::Codex, "", &turns, &Memory::default(), 0);
-        assert_eq!(u.limit_tokens, 256_000);
+        let u = estimate_usage(ProviderId::Claude, "", &turns, &Memory::default(), 0);
+        assert_eq!(u.limit_tokens, 1_000_000);
         assert_eq!(u.active_turns, 2);
         assert!(u.used_tokens > 0);
+        assert_eq!(context_limit(ProviderId::Claude, "claude-haiku-4-5"), 200_000);
+
+        let mut tool_turn = turn(3, "x", "y", ProviderId::Claude);
+        tool_turn.input_tokens = Some(900_000);
+        tool_turn.events.push(StoredEvent {
+            id: 3,
+            turn_id: "t3".into(),
+            seq: 3,
+            event: serde_json::from_value(serde_json::json!({"type": "turn.complete", "durationMs": 1, "isError": false, "contextTokens": 32_000})).unwrap(),
+            created_at: String::new(),
+        });
+        assert_eq!(estimate_usage(ProviderId::Claude, "", &[tool_turn], &Memory::default(), 0).used_tokens, 32_000);
     }
 
     #[test]

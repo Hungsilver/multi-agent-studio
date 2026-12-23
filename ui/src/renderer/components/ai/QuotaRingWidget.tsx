@@ -226,13 +226,11 @@ export function QuotaRingWidget({ activeProvider, turns }: QuotaRingWidgetProps)
           <div
             role="tooltip"
             data-quota-tooltip="true"
-            className="fixed z-[125] rounded-xl border px-3 py-2 shadow-2xl pointer-events-none space-y-1 text-xs"
+            className="fixed z-[125] rounded-xl glass-panel px-3 py-2 pointer-events-none space-y-1 text-xs"
             style={{
               top: `${tooltipCoords.top}px`,
               left: `${tooltipCoords.left}px`,
               width: '248px',
-              backgroundColor: 'var(--surface-elevated)',
-              borderColor: 'var(--border)',
               color: 'var(--text)'
             }}
           >
@@ -266,13 +264,11 @@ export function QuotaRingWidget({ activeProvider, turns }: QuotaRingWidgetProps)
             role="dialog"
             aria-label="Chi tiết hạn mức & token"
             data-quota-popover="true"
-            className="fixed z-[125] rounded-2xl border shadow-2xl p-3.5 space-y-3 text-xs"
+            className="fixed z-[125] rounded-2xl glass-panel p-3.5 space-y-3 text-xs"
             style={{
               top: `${popoverCoords.top}px`,
               left: `${popoverCoords.left}px`,
               width: `${popoverCoords.width}px`,
-              backgroundColor: 'var(--surface-elevated)',
-              borderColor: 'var(--border)',
               color: 'var(--text)'
             }}
           >

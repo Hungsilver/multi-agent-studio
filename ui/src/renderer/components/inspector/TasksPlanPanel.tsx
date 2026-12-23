@@ -86,8 +86,8 @@ export function TasksPlanPanel(): React.JSX.Element | null {
           />
           <button
             type="submit"
-            className="px-2.5 py-1.5 rounded-lg text-white font-medium cursor-pointer flex items-center gap-1"
-            style={{ backgroundColor: 'var(--accent)' }}
+            className="px-2.5 py-1.5 rounded-lg text-white glass-primary font-medium cursor-pointer flex items-center gap-1"
+            style={{ backgroundColor: 'var(--accent-fill)' }}
           >
             <Plus className="w-3.5 h-3.5" />
           </button>

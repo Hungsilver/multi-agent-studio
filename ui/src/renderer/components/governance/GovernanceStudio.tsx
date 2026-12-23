@@ -8,6 +8,7 @@ import { useAiStore } from '../../stores/useAiStore'
 import { useGovernanceStore } from '../../stores/useGovernanceStore'
 import { useSettingsStore } from '../../stores/useSettingsStore'
 import { CustomSelect } from '../common/CustomSelect'
+import { askConfirm } from '../../lib/confirm'
 
 type GovTab = 'skills' | 'rules' | 'mcp' | 'templates'
 
@@ -20,6 +21,9 @@ const AGENTS_TEMPLATE = `# AGENTS.md
 - Luôn chạy typecheck và unit tests trước khi hoàn tất thay đổi.
 - Không sửa các file cấu hình hoặc dữ liệu nhạy cảm nếu không được yêu cầu.
 `
+
+// Before the first <Editor> mounts: an effect here would run after it, and it would load Monaco from a CDN.
+ensureMonacoSetup()
 
 export function GovernanceStudio(): React.JSX.Element {
   const workspaces = useSettingsStore((s) => s.workspaces)
@@ -56,10 +60,6 @@ export function GovernanceStudio(): React.JSX.Element {
   const [tplBody, setTplBody] = useState('')
 
   const isDark = THEMES[themeName]?.isDark ?? true
-
-  useEffect(() => {
-    ensureMonacoSetup()
-  }, [])
 
   useEffect(() => {
     void loadAll(selectedWs || undefined)
@@ -116,7 +116,7 @@ export function GovernanceStudio(): React.JSX.Element {
   }
 
   const handleDeleteSkill = async (sk: SkillItem): Promise<void> => {
-    if (!window.confirm(`Xóa Skill "${sk.name}" (${sk.filePath})?`)) return
+    if (!(await askConfirm(`Xóa Skill "${sk.name}" (${sk.filePath})?`, { danger: true, confirmLabel: 'Xóa' }))) return
     await window.workspaceApi.deleteSkill(sk.filePath)
     if (selectedSkill?.filePath === sk.filePath) startNewSkill()
     await loadAll(selectedWs || undefined)
@@ -176,7 +176,7 @@ export function GovernanceStudio(): React.JSX.Element {
         style={{ backgroundColor: 'var(--header)', borderColor: 'var(--border)' }}
       >
         <div className="flex items-center gap-3">
-          <BookOpen className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+          <BookOpen className="glass-icon w-4 h-4" style={{ color: 'var(--accent)' }} />
           <h1 className="text-sm font-semibold">Quản lý Skills, AGENTS.md &amp; MCP</h1>
         </div>
 
@@ -245,14 +245,14 @@ export function GovernanceStudio(): React.JSX.Element {
       <div className="flex-1 min-h-0 flex overflow-hidden">
         {tab === 'skills' && (
           <>
-            <div className="w-72 shrink-0 border-r flex flex-col min-h-0" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}>
+            <div className="w-72 shrink-0 border-r flex flex-col min-h-0" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--glass)' }}>
               <div className="p-2.5 border-b flex items-center justify-between" style={{ borderColor: 'var(--border)' }}>
                 <span className="text-xs font-semibold">Danh sách SKILL.md</span>
                 <button
                   type="button"
                   onClick={startNewSkill}
-                  className="px-2.5 py-1 rounded-lg text-xs font-medium text-white cursor-pointer"
-                  style={{ backgroundColor: 'var(--accent)' }}
+                  className="px-2.5 py-1 rounded-lg text-xs font-medium text-white glass-primary cursor-pointer"
+                  style={{ backgroundColor: 'var(--accent-fill)' }}
                 >
                   + Tạo Skill
                 </button>
@@ -334,8 +334,8 @@ export function GovernanceStudio(): React.JSX.Element {
                   <button
                     type="button"
                     onClick={() => void handleSaveSkill()}
-                    className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-white font-semibold cursor-pointer"
-                    style={{ backgroundColor: 'var(--accent)' }}
+                    className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-white glass-primary font-semibold cursor-pointer"
+                    style={{ backgroundColor: 'var(--accent-fill)' }}
                   >
                     <Save className="w-3.5 h-3.5" />
                     <span>Lưu</span>
@@ -358,7 +358,7 @@ export function GovernanceStudio(): React.JSX.Element {
 
         {tab === 'rules' && (
           <>
-            <div className="w-72 shrink-0 border-r p-2 space-y-2 overflow-y-auto" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}>
+            <div className="w-72 shrink-0 border-r p-2 space-y-2 overflow-y-auto" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--glass)' }}>
               {selectedWs && (
                 <button
                   type="button"
@@ -410,8 +410,8 @@ export function GovernanceStudio(): React.JSX.Element {
                     <button
                       type="button"
                       onClick={() => void handleSaveRule()}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white cursor-pointer"
-                      style={{ backgroundColor: 'var(--accent)' }}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white glass-primary cursor-pointer"
+                      style={{ backgroundColor: 'var(--accent-fill)' }}
                     >
                       <Save className="w-3.5 h-3.5" />
                       <span>Lưu {selectedRule.name}</span>
@@ -451,8 +451,8 @@ export function GovernanceStudio(): React.JSX.Element {
                   {mcpServers.map((m, idx) => (
                     <div
                       key={`${m.name}-${idx}`}
-                      className="p-3.5 rounded-xl border space-y-1.5 text-xs"
-                      style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+                      className="p-3.5 rounded-xl border glass-card space-y-1.5 text-xs"
+                      style={{ backgroundColor: 'var(--glass)', borderColor: 'var(--border)' }}
                     >
                       <div className="flex items-center justify-between">
                         <span className="font-semibold text-sm">{m.name}</span>
@@ -488,8 +488,8 @@ export function GovernanceStudio(): React.JSX.Element {
                 {templates.map((t) => (
                   <div
                     key={t.id}
-                    className="p-3 rounded-xl border space-y-1"
-                    style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+                    className="p-3 rounded-xl border glass-card space-y-1"
+                    style={{ backgroundColor: 'var(--glass)', borderColor: 'var(--border)' }}
                   >
                     <div className="flex items-center justify-between">
                       <span className="font-mono font-bold" style={{ color: 'var(--accent)' }}>
@@ -514,8 +514,8 @@ export function GovernanceStudio(): React.JSX.Element {
               </div>
 
               <div
-                className="p-4 rounded-xl border space-y-3 h-fit"
-                style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+                className="p-4 rounded-xl border glass-card space-y-3 h-fit"
+                style={{ backgroundColor: 'var(--glass)', borderColor: 'var(--border)' }}
               >
                 <div className="font-semibold text-sm">Thêm Prompt Template mới</div>
                 <input
@@ -543,8 +543,8 @@ export function GovernanceStudio(): React.JSX.Element {
                 <button
                   type="button"
                   onClick={() => void handleSaveTemplate()}
-                  className="w-full py-2 rounded-lg font-semibold text-white cursor-pointer"
-                  style={{ backgroundColor: 'var(--accent)' }}
+                  className="w-full py-2 rounded-lg font-semibold text-white glass-primary cursor-pointer"
+                  style={{ backgroundColor: 'var(--accent-fill)' }}
                 >
                   Lưu Prompt Template
                 </button>

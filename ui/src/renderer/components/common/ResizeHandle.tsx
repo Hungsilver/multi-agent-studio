@@ -68,7 +68,7 @@ export function ResizeHandle({
         isHoriz ? 'w-1.5 cursor-col-resize' : 'h-1.5 cursor-row-resize'
       } ${className}`}
       style={{
-        backgroundColor: dragging ? 'var(--accent)' : 'var(--border)'
+        backgroundColor: dragging ? 'var(--accent)' : 'var(--glass-line)'
       }}
     >
       <div

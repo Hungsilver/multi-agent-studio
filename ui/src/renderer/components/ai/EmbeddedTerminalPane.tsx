@@ -270,8 +270,8 @@ export function EmbeddedTerminalPane({ defaultCwd }: { defaultCwd: string }): Re
             <button
               type="button"
               onClick={() => void openShellTab(defaultCwd, 'PowerShell')}
-              className="px-3 py-1.5 rounded-lg text-white font-medium cursor-pointer"
-              style={{ backgroundColor: 'var(--accent)' }}
+              className="px-3 py-1.5 rounded-lg text-white glass-primary font-medium cursor-pointer"
+              style={{ backgroundColor: 'var(--accent-fill)' }}
             >
               + Khởi chạy PowerShell tại thư mục dự án
             </button>

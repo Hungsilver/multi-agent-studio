@@ -22,8 +22,12 @@ function extractClickableFile(cat: ToolCategory, summary: string): string | null
   return null
 }
 
+/** Codex wraps every command in the full PowerShell path, which hides the command itself. */
+const SHELL_PREFIX = /^"?[^"\s]*(?:powershell|pwsh)(?:\.exe)?"?\s+(?:-NoProfile\s+)?-Command\s+/i
+
 /** Tool summaries carry absolute paths; inside the workspace show them relative so the file name is visible. */
-export function relativeToWorkspace(summary: string, workspacePath?: string): string {
+export function relativeToWorkspace(raw: string, workspacePath?: string): string {
+  const summary = raw.replace(SHELL_PREFIX, '')
   if (!workspacePath) return summary
   const norm = (p: string): string => p.replace(/\//g, '\\').toLowerCase()
   const root = norm(workspacePath).replace(/\\+$/, '') + '\\'
@@ -106,7 +110,7 @@ export function ToolActivityGroup({
               <div key={`${it.callId}-${idx}`} className="px-3 py-2 space-y-1" style={{ borderColor: 'var(--border)' }}>
                 <div className="flex items-center gap-2">
                   <CategoryIcon cat={it.category} />
-                  <span className="font-mono text-[11.5px] font-semibold" style={{ color: 'var(--text)' }}>
+                  <span className="shrink-0 whitespace-nowrap font-mono text-[11.5px] font-semibold" style={{ color: 'var(--text)' }}>
                     {it.name}
                   </span>
                   {clickableFile ? (

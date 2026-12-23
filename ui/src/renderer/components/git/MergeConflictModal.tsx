@@ -340,12 +340,12 @@ export function MergeConflictModal({
 
   if (result.status === 'merged') {
     return (
-      <div className="fixed inset-0 z-[130] flex items-center justify-center bg-black/60 p-4">
+      <div className="fixed inset-0 z-[130] flex items-center justify-center glass-scrim p-4">
         <div
           role="dialog"
           aria-label="Merge thành công"
-          className="w-full max-w-md rounded-2xl border shadow-2xl p-5 space-y-4 text-xs"
-          style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
+          className="w-full max-w-md rounded-2xl glass-panel p-5 space-y-4 text-xs"
+          style={{ color: 'var(--text)' }}
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 font-semibold text-sm">
@@ -395,8 +395,8 @@ export function MergeConflictModal({
                 setBusy(true)
                 void onMergedDone({ removeWorktree: Boolean(worktreePath && removeAfter) }).finally(() => setBusy(false))
               }}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-semibold text-white cursor-pointer disabled:opacity-50"
-              style={{ backgroundColor: 'var(--ok)' }}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-semibold text-white glass-primary cursor-pointer disabled:opacity-50"
+              style={{ backgroundColor: 'var(--ok-fill)' }}
             >
               <GitMerge className="w-3.5 h-3.5" />
               <span>{busy ? 'Đang hoàn tất…' : 'Hoàn tất'}</span>
@@ -409,10 +409,10 @@ export function MergeConflictModal({
 
   if (result.status === 'main-dirty') {
     return (
-      <div className="fixed inset-0 z-[130] flex items-center justify-center bg-black/60 p-4">
+      <div className="fixed inset-0 z-[130] flex items-center justify-center glass-scrim p-4">
         <div
-          className="w-full max-w-lg rounded-2xl border shadow-2xl p-5 space-y-4 text-xs"
-          style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
+          className="w-full max-w-lg rounded-2xl glass-panel p-5 space-y-4 text-xs"
+          style={{ color: 'var(--text)' }}
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 font-semibold text-sm">
@@ -456,8 +456,8 @@ export function MergeConflictModal({
                 setBusy(true)
                 void onRetryAutoCommitMain().finally(() => setBusy(false))
               }}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-semibold text-white cursor-pointer disabled:opacity-50"
-              style={{ backgroundColor: 'var(--accent)' }}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-semibold text-white glass-primary cursor-pointer disabled:opacity-50"
+              style={{ backgroundColor: 'var(--accent-fill)' }}
             >
               <GitMerge className="w-3.5 h-3.5" />
               <span>{busy ? 'Đang xử lý…' : 'Tự commit tạm & Tiếp tục Merge'}</span>
@@ -472,11 +472,11 @@ export function MergeConflictModal({
   const autoStagedItems = Object.values(aiResultsByFile).filter((x) => x.autoStaged)
 
   return (
-    <div className="fixed inset-0 z-[130] flex items-center justify-center bg-black/70 p-4">
+    <div className="fixed inset-0 z-[130] flex items-center justify-center glass-scrim p-4">
       <div
         role="dialog"
         aria-label="Xử lý xung đột Git"
-        className="w-full max-w-6xl h-[86vh] rounded-2xl border shadow-2xl flex flex-col overflow-hidden text-xs"
+        className="w-full max-w-6xl h-[86vh] rounded-2xl border glass-card shadow-2xl flex flex-col overflow-hidden text-xs"
         style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
       >
         {/* Header */}
@@ -536,8 +536,8 @@ export function MergeConflictModal({
                   data-git-ai-resolve-all-btn="true"
                   disabled={busy}
                   onClick={() => void handleAiResolveAll()}
-                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg font-semibold text-white cursor-pointer disabled:opacity-45"
-                  style={{ backgroundColor: 'var(--accent)' }}
+                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg font-semibold text-white glass-primary cursor-pointer disabled:opacity-45"
+                  style={{ backgroundColor: 'var(--accent-fill)' }}
                   title="Tự động chạy AI giải quyết toàn bộ file conflict trong repo"
                 >
                   <Zap className="w-3.5 h-3.5" />
@@ -690,7 +690,7 @@ export function MergeConflictModal({
                         style={{ borderColor: 'var(--border)', color: 'var(--warn)' }}
                         title="Hoàn tác về trạng thái conflict ban đầu"
                       >
-                        <Undo2 className="w-2.5 h-2.5" />
+                        <Undo2 className="w-3 h-3" />
                         <span>Hoàn tác</span>
                       </button>
                     </div>
@@ -749,8 +749,8 @@ export function MergeConflictModal({
                         type="button"
                         disabled={busy}
                         onClick={() => void handleResolveOne('delete')}
-                        className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl font-semibold text-white cursor-pointer"
-                        style={{ backgroundColor: 'var(--err)' }}
+                        className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl font-semibold text-white glass-primary cursor-pointer"
+                        style={{ backgroundColor: 'var(--err-fill)' }}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                         <span>Xóa file (`git rm`)</span>
@@ -833,8 +833,8 @@ export function MergeConflictModal({
                         type="button"
                         disabled={busy || activeMarkerCount > 0}
                         onClick={() => void handleResolveOne('custom')}
-                        className="px-2.5 py-1 rounded-lg font-semibold text-white cursor-pointer disabled:opacity-45"
-                        style={{ backgroundColor: 'var(--accent)' }}
+                        className="px-2.5 py-1 rounded-lg font-semibold text-white glass-primary cursor-pointer disabled:opacity-45"
+                        style={{ backgroundColor: 'var(--accent-fill)' }}
                         title={activeMarkerCount > 0 ? 'Cần xử lý hết các khối conflict trước khi lưu' : 'Lưu bản đã sửa và Stage file'}
                       >
                         Lưu bản đã sửa
@@ -1080,8 +1080,8 @@ export function MergeConflictModal({
               type="button"
               disabled={busy || !allResolved}
               onClick={() => void handleFinalize()}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-semibold text-white cursor-pointer disabled:opacity-40"
-              style={{ backgroundColor: 'var(--ok)' }}
+              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-semibold text-white glass-primary cursor-pointer disabled:opacity-40"
+              style={{ backgroundColor: 'var(--ok-fill)' }}
             >
               <GitMerge className="w-3.5 h-3.5" />
               <span>Hoàn tất {opLabel}</span>

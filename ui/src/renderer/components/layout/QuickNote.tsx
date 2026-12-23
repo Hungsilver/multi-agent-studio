@@ -241,7 +241,7 @@ export function QuickNote({ desktop = false }: { desktop?: boolean }): React.JSX
           id="quick-note"
           aria-label="Ghi chú nhanh"
           onKeyDown={handleKeyDown}
-          className={`fixed z-[125] flex flex-col overflow-hidden border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--text)] ${desktop ? 'inset-0' : 'app-no-drag right-3 top-12 max-h-[calc(100vh-3.75rem)] max-w-[calc(100vw-1.5rem)] rounded-xl shadow-2xl'}`}
+          className={`fixed z-[125] flex flex-col overflow-hidden text-[var(--text)] ${desktop ? 'inset-0 border border-[var(--border)] bg-[var(--surface-elevated)]' : 'app-no-drag right-3 top-12 max-h-[calc(100vh-3.75rem)] max-w-[calc(100vw-1.5rem)] rounded-xl glass-panel'}`}
           style={desktop ? undefined : size}
         >
           <header className={`flex shrink-0 items-center gap-1 border-b border-[var(--border)] px-2 py-1 ${desktop ? 'app-drag select-none' : ''}`}>

@@ -41,6 +41,8 @@ pub struct StreamState {
     pub counter: u64,
     /// Context size (prompt + reply tokens) of the most recent model call in this turn.
     pub last_context_tokens: Option<u64>,
+    /// Codex only: thread id and the thread's (input, output) totals before this turn.
+    pub codex_thread: Option<(String, u64, u64)>,
 }
 
 impl StreamState {

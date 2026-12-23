@@ -240,14 +240,14 @@ export function GitHistoryView({
 
         <div className="flex-1 overflow-y-auto min-h-0">
           <table className="w-full text-xs border-collapse">
-            <thead className="sticky top-0 z-10" style={{ backgroundColor: 'var(--header)' }}>
+            <thead className="sticky top-0 z-10" style={{ backgroundColor: 'var(--header-solid)' }}>
               <tr className="text-left border-b" style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}>
                 <th className="py-1.5 px-3 w-28">Selector</th>
                 <th className="py-1.5 px-2 w-24">SHA</th>
                 <th className="py-1.5 px-2 w-32">Hành động</th>
                 <th className="py-1.5 px-2">Mô tả</th>
                 <th className="py-1.5 px-2 w-28">Thời gian</th>
-                <th className="py-1.5 px-3 text-right w-44">Khôi phục</th>
+                <th className="py-1.5 px-3 text-right w-52">Khôi phục</th>
               </tr>
             </thead>
             <tbody>
@@ -417,7 +417,7 @@ export function GitHistoryView({
       {/* Commit Graph Table */}
       <div ref={listRef} className="flex-1 overflow-y-auto min-h-0">
         <table className="w-full text-xs border-collapse">
-          <thead className="sticky top-0 z-10" style={{ backgroundColor: 'var(--header)' }}>
+          <thead className="sticky top-0 z-10" style={{ backgroundColor: 'var(--header-solid)' }}>
             <tr className="text-left border-b" style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}>
               <th className="py-1.5 px-3 w-28">Graph</th>
               <th className="py-1.5 px-2">Nội dung Commit (Ctrl+Click để so sánh 2 commit)</th>
@@ -876,12 +876,10 @@ export function GitHistoryView({
             ref={menuRef}
             role="menu"
             data-git-commit-menu="true"
-            className="fixed z-[130] w-64 rounded-xl border shadow-2xl p-1.5 space-y-0.5 text-xs"
+            className="fixed z-[130] w-64 rounded-xl glass-panel p-1.5 space-y-0.5 text-xs"
             style={{
               top: `${menuPos.top}px`,
               left: `${menuPos.left}px`,
-              backgroundColor: 'var(--surface-elevated)',
-              borderColor: 'var(--border)',
               color: 'var(--text)'
             }}
           >

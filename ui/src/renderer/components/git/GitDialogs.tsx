@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import type { BranchInfo, RemoteInfo, ResetMode } from '@shared/types/git'
 import { CustomSelect } from '../common/CustomSelect'
+import { submitOnEnter } from '../../lib/submit-on-enter'
 
 function ModalShell({
   title,
@@ -37,15 +38,16 @@ function ModalShell({
 
   return (
     <div
-      className="fixed inset-0 z-[130] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-[130] flex items-center justify-center glass-scrim p-4"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-label={title}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-2xl border shadow-2xl p-5 space-y-4 text-xs"
-        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
+        onKeyDown={submitOnEnter}
+        className="w-full max-w-md rounded-2xl glass-panel p-5 space-y-4 text-xs"
+        style={{ color: 'var(--text)' }}
       >
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-semibold">{title}</h3>
@@ -222,8 +224,8 @@ export function CreateBranchModal({
           type="button"
           disabled={busy || !name.trim()}
           onClick={() => void submit()}
-          className="px-4 py-1.5 rounded-lg text-white font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-          style={{ backgroundColor: 'var(--accent)' }}
+          className="px-4 py-1.5 rounded-lg text-white glass-primary font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+          style={{ backgroundColor: 'var(--accent-fill)' }}
         >
           <GitBranch className="w-3.5 h-3.5" />
           <span>{busy ? 'Đang tạo…' : 'Tạo nhánh'}</span>
@@ -270,8 +272,8 @@ export function RenameBranchModal({
             setBusy(true)
             void onSubmit(newName.trim()).finally(() => setBusy(false))
           }}
-          className="px-4 py-1.5 rounded-lg text-white font-semibold cursor-pointer disabled:opacity-50"
-          style={{ backgroundColor: 'var(--accent)' }}
+          className="px-4 py-1.5 rounded-lg text-white glass-primary font-semibold cursor-pointer disabled:opacity-50"
+          style={{ backgroundColor: 'var(--accent-fill)' }}
         >
           Đổi tên
         </button>
@@ -327,8 +329,8 @@ export function SaveStashModal({
             setBusy(true)
             void onSubmit(message, includeUntracked).finally(() => setBusy(false))
           }}
-          className="px-4 py-1.5 rounded-lg text-white font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-          style={{ backgroundColor: 'var(--accent)' }}
+          className="px-4 py-1.5 rounded-lg text-white glass-primary font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+          style={{ backgroundColor: 'var(--accent-fill)' }}
         >
           <Archive className="w-3.5 h-3.5" />
           <span>{busy ? 'Đang lưu…' : 'Lưu Stash'}</span>
@@ -403,8 +405,8 @@ export function CreateTagModal({
             setBusy(true)
             void onSubmit(name.trim(), target.trim() || 'HEAD', message.trim()).finally(() => setBusy(false))
           }}
-          className="px-4 py-1.5 rounded-lg text-white font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-          style={{ backgroundColor: 'var(--accent)' }}
+          className="px-4 py-1.5 rounded-lg text-white glass-primary font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+          style={{ backgroundColor: 'var(--accent-fill)' }}
         >
           <Tag className="w-3.5 h-3.5" />
           <span>Tạo Tag</span>
@@ -499,8 +501,8 @@ export function ResetCommitModal({
             setBusy(true)
             void onSubmit(mode).finally(() => setBusy(false))
           }}
-          className="px-4 py-1.5 rounded-lg text-white font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-          style={{ backgroundColor: mode === 'hard' ? 'var(--err)' : 'var(--accent)' }}
+          className="px-4 py-1.5 rounded-lg text-white glass-primary font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+          style={{ backgroundColor: mode === 'hard' ? 'var(--err-fill)' : 'var(--accent-fill)' }}
         >
           <RotateCcw className="w-3.5 h-3.5" />
           <span>Thực hiện Reset</span>
@@ -562,8 +564,8 @@ export function PullPushModal({
             const p = mode === 'pull' ? onPull(rebase) : onPush(forceWithLease, pushTags)
             void p.finally(() => setBusy(false))
           }}
-          className="px-4 py-1.5 rounded-lg text-white font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-          style={{ backgroundColor: 'var(--accent)' }}
+          className="px-4 py-1.5 rounded-lg text-white glass-primary font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+          style={{ backgroundColor: 'var(--accent-fill)' }}
         >
           {mode === 'pull' ? <ArrowDownToLine className="w-3.5 h-3.5" /> : <ArrowUpFromLine className="w-3.5 h-3.5" />}
           <span>{busy ? 'Đang xử lý…' : mode === 'pull' ? 'Pull ngay' : 'Push ngay'}</span>
@@ -598,13 +600,14 @@ export function ConfirmDialog({
     <ModalShell title={title} onClose={onClose}>
       <div className="flex items-start gap-2.5 text-xs leading-relaxed">
         <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" style={{ color: danger ? 'var(--err)' : 'var(--warn)' }} />
-        <p className="whitespace-pre-wrap" style={{ color: 'var(--text)' }}>
+        <p className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]" style={{ color: 'var(--text)' }}>
           {message}
         </p>
       </div>
       <div className="flex justify-end gap-2 pt-1">
         <button
           type="button"
+          autoFocus={danger}
           disabled={busy}
           onClick={onClose}
           className="px-3 py-1.5 rounded-lg border btn-ghost cursor-pointer"
@@ -628,13 +631,14 @@ export function ConfirmDialog({
         )}
         <button
           type="button"
+          autoFocus={!danger}
           disabled={busy}
           onClick={() => {
             setBusy(true)
             void Promise.resolve(onConfirm()).finally(() => setBusy(false))
           }}
-          className="px-4 py-1.5 rounded-lg text-white font-semibold cursor-pointer disabled:opacity-50"
-          style={{ backgroundColor: danger ? 'var(--err)' : 'var(--accent)' }}
+          className="px-4 py-1.5 rounded-lg text-white glass-primary font-semibold cursor-pointer disabled:opacity-50"
+          style={{ backgroundColor: danger ? 'var(--err-fill)' : 'var(--accent-fill)' }}
         >
           {busy ? 'Đang xử lý…' : confirmLabel}
         </button>
@@ -702,8 +706,8 @@ export function MergeBranchModal({
             setBusy(true)
             void onMerge(sourceRef, noFf).finally(() => setBusy(false))
           }}
-          className="px-4 py-1.5 rounded-lg text-white font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-          style={{ backgroundColor: 'var(--accent)' }}
+          className="px-4 py-1.5 rounded-lg text-white glass-primary font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+          style={{ backgroundColor: 'var(--accent-fill)' }}
         >
           <GitMerge className="w-3.5 h-3.5" />
           <span>{busy ? 'Đang merge…' : 'Merge ngay'}</span>
@@ -836,8 +840,8 @@ export function RemotesModal({
                 })
                 .finally(() => setBusy(false))
             }}
-            className="px-3.5 py-1.5 rounded-lg text-white font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
-            style={{ backgroundColor: 'var(--accent)' }}
+            className="px-3.5 py-1.5 rounded-lg text-white glass-primary font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+            style={{ backgroundColor: 'var(--accent-fill)' }}
           >
             <Plus className="w-3.5 h-3.5" />
             <span>{editingName ? 'Cập nhật' : 'Thêm Remote'}</span>
@@ -932,8 +936,8 @@ export function CloneRepoModal({
             setBusy(true)
             void onClone(url.trim(), parentDir.trim(), folderName.trim() || undefined).finally(() => setBusy(false))
           }}
-          className="px-4 py-1.5 rounded-lg text-white font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-          style={{ backgroundColor: 'var(--accent)' }}
+          className="px-4 py-1.5 rounded-lg text-white glass-primary font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+          style={{ backgroundColor: 'var(--accent-fill)' }}
         >
           <DownloadCloud className="w-3.5 h-3.5" />
           <span>{busy ? 'Đang clone…' : 'Clone ngay'}</span>

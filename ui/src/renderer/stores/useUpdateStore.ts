@@ -3,6 +3,7 @@ import { formatIpcError } from '../lib/os-actions'
 import { useAiStore } from './useAiStore'
 import { useSettingsStore } from './useSettingsStore'
 import { useTerminalStore } from './useTerminalStore'
+import { askConfirm } from '../lib/confirm'
 
 type UpdatePhase = 'idle' | 'checking' | 'up-to-date' | 'available' | 'downloading' | 'ready' | 'installing' | 'error'
 
@@ -61,7 +62,10 @@ export const useUpdateStore = create<UpdateState>((set, get) => ({
     const turns = useAiStore.getState().sessions.filter((s) => s.status === 'running').length
     const terminals = useTerminalStore.getState().tabs.filter((t) => !t.exited).length
     const busy = [turns && `${turns} phiên AI đang chạy`, terminals && `${terminals} terminal đang mở`].filter(Boolean)
-    if (busy.length > 0 && !window.confirm(`Khởi động lại sẽ dừng ${busy.join(' và ')}. Tiếp tục cập nhật?`)) return
+    if (busy.length > 0) {
+      const ok = await askConfirm(`Khởi động lại sẽ dừng ${busy.join(' và ')}. Tiếp tục cập nhật?`, { confirmLabel: 'Khởi động lại' })
+      if (!ok || get().phase !== 'ready') return
+    }
     set({ phase: 'installing' })
     try {
       await window.workspaceApi.installAppUpdate()

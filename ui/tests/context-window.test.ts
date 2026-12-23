@@ -19,7 +19,13 @@ describe('context usage', () => {
   it('uses the last model call size, not the summed turn input', () => {
     const u = estimateSessionContextUsage({ provider: 'claude', model: 'haiku', turns: [turn(120_000, 32_000)], memory })
     expect(u.usedTokens).toBe(32_000)
-    expect(u.percent).toBe(16)
+    expect(u.percent).toBe(3.2)
+  })
+
+  it('takes the size the CLI lists over the built-in one', () => {
+    const args = { provider: 'codex' as const, model: 'gpt-6.2-sol', turns: [turn(120_000, 50_000)], memory }
+    expect(estimateSessionContextUsage({ ...args, contextWindow: 500_000 }).percent).toBe(10)
+    expect(estimateSessionContextUsage(args).limitTokens).toBe(272_000)
   })
 
   it('falls back to input + output for turns recorded before contextTokens existed', () => {

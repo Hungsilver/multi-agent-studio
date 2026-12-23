@@ -250,7 +250,7 @@ export function GitSidebar({
               className="p-0.5 rounded btn-ghost cursor-pointer"
               title="Checkout"
             >
-              <Play className="w-2.5 h-2.5" />
+              <Play className="w-3 h-3" />
             </button>
             <button
               type="button"
@@ -258,7 +258,7 @@ export function GitSidebar({
               className="p-0.5 rounded btn-ghost cursor-pointer"
               title={`Merge ${b.name} vào nhánh hiện tại`}
             >
-              <GitMerge className="w-2.5 h-2.5" />
+              <GitMerge className="w-3 h-3" />
             </button>
             {!isRemote && (
               <button
@@ -267,7 +267,7 @@ export function GitSidebar({
                 className="p-0.5 rounded btn-ghost cursor-pointer"
                 title={`Rebase lên ${b.name}`}
               >
-                <RotateCcw className="w-2.5 h-2.5" />
+                <RotateCcw className="w-3 h-3" />
               </button>
             )}
           </div>
@@ -316,7 +316,7 @@ export function GitSidebar({
     <aside
       aria-label="SourceTree Sidebar"
       className="w-64 shrink-0 border-r flex flex-col min-h-0 overflow-hidden text-xs select-none"
-      style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+      style={{ backgroundColor: 'var(--glass)', borderColor: 'var(--border)' }}
     >
       {/* Quick Ref Filter */}
       <div className="p-2 border-b" style={{ borderColor: 'var(--border)' }}>
@@ -363,7 +363,7 @@ export function GitSidebar({
             {conflictCount > 0 ? (
               <span
                 className="px-1.5 py-0.2 rounded-full text-[10px] font-mono font-semibold text-white"
-                style={{ backgroundColor: 'var(--err)' }}
+                style={{ backgroundColor: 'var(--err-fill)' }}
               >
                 !{conflictCount}
               </span>
@@ -491,7 +491,7 @@ export function GitSidebar({
                     className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-red-500/20 hover:text-red-400 cursor-pointer"
                     title="Xóa Tag"
                   >
-                    <Trash2 className="w-2.5 h-2.5" />
+                    <Trash2 className="w-3 h-3" />
                   </button>
                 </div>
               ))
@@ -607,12 +607,10 @@ export function GitSidebar({
         createPortal(
           <div
             ref={menuRef}
-            className="fixed z-[140] w-56 rounded-xl border shadow-2xl p-1.5 space-y-0.5 text-xs"
+            className="fixed z-[140] w-56 rounded-xl glass-panel p-1.5 space-y-0.5 text-xs"
             style={{
               left: `${Math.max(8, Math.min(window.innerWidth - 232, ctxMenu.x))}px`,
               top: `${Math.max(8, Math.min(window.innerHeight - 260, ctxMenu.y))}px`,
-              backgroundColor: 'var(--surface-elevated)',
-              borderColor: 'var(--border)',
               color: 'var(--text)'
             }}
           >

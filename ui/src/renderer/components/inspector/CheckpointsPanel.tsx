@@ -4,6 +4,7 @@ import { useAiStore } from '../../stores/useAiStore'
 import { useGitStore } from '../../stores/useGitStore'
 import { useSettingsStore } from '../../stores/useSettingsStore'
 import { useWorkspaceTabsStore } from '../../stores/useWorkspaceTabsStore'
+import { askConfirm } from '../../lib/confirm'
 
 export function CheckpointsPanel(): React.JSX.Element | null {
   const detail = useAiStore((s) => s.activeDetail)
@@ -19,7 +20,7 @@ export function CheckpointsPanel(): React.JSX.Element | null {
   const checkpointTurns = turns.filter((t) => Boolean(t.preTreeHash)).slice().reverse()
 
   const handleRestore = async (turnId: string, turnIndex: number): Promise<void> => {
-    if (!window.confirm(`Khôi phục toàn bộ code trong workspace về trạng thái TRƯỚC lượt #${turnIndex}?`)) {
+    if (!(await askConfirm(`Khôi phục toàn bộ code trong workspace về trạng thái TRƯỚC lượt #${turnIndex}?`, { danger: true, confirmLabel: 'Khôi phục' }))) {
       return
     }
     try {

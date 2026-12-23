@@ -36,9 +36,9 @@ const ORCHESTRATOR_STORAGE_KEY = 'mas:orchestrator-config:v1'
 const DEFAULT_ORCHESTRATOR_CONFIG: OrchestratorConfig = {
   enabled: false,
   plannerProvider: 'agy',
-  plannerModel: 'gemini-4-neon-high',
+  plannerModel: 'gemini-helium-high',
   executorProvider: 'agy',
-  executorModel: 'gemini-4-carbon-medium',
+  executorModel: 'gemini-4-hydrogen-medium',
   autoExecute: true,
   verifyAfterExecute: false
 }
@@ -55,14 +55,9 @@ function loadOrchestratorConfig(): OrchestratorConfig {
     const raw = window.localStorage.getItem(ORCHESTRATOR_STORAGE_KEY)
     if (!raw) return { ...DEFAULT_ORCHESTRATOR_CONFIG }
     const parsed = JSON.parse(raw) as Partial<OrchestratorConfig>
-    const migrated: Partial<OrchestratorConfig> = {
-      ...parsed,
-      ...(parsed.plannerModel === 'gemini-3.8-flash-high' ? { plannerModel: 'gemini-4-carbon-medium' } : {}),
-      ...(parsed.executorModel === 'gemini-3.8-flash-high' ? { executorModel: 'gemini-4-carbon-medium' } : {})
-    }
     return {
       ...DEFAULT_ORCHESTRATOR_CONFIG,
-      ...migrated
+      ...parsed
     }
   } catch {
     return { ...DEFAULT_ORCHESTRATOR_CONFIG }
@@ -73,10 +68,11 @@ export function applyThemeCss(settings: AppSettings): void {
   const t = THEMES[settings.theme] ?? THEMES.dark
   const a = ACCENTS[settings.accent] ?? ACCENTS.indigo
   const root = document.documentElement.style
+  document.documentElement.dataset.scheme = t.isDark ? 'dark' : 'light'
   root.setProperty('--bg', t.bg)
   root.setProperty('--surface', t.surface)
   root.setProperty('--surface-elevated', t.surfaceElevated)
-  root.setProperty('--header', t.header)
+  root.setProperty('--header-solid', t.header)
   root.setProperty('--border', t.border)
   root.setProperty('--text', t.text)
   root.setProperty('--muted', t.muted)
@@ -87,7 +83,8 @@ export function applyThemeCss(settings: AppSettings): void {
   root.setProperty('--warn', t.warn)
   root.setProperty('--ok', t.ok)
   root.setProperty('--info', t.info)
-  root.setProperty('--accent', a.color)
+  root.setProperty('--accent', t.isDark ? a.onDark : a.onLight)
+  root.setProperty('--accent-fill', a.onLight)
   root.setProperty('--accent-hover', a.hover)
   root.setProperty('--accent-soft', a.soft)
 }
@@ -204,6 +201,12 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
 
 export function getModelsForProvider(statuses: CliStatus[], provider: ProviderId): string[] {
   return statuses.find((s) => s.provider === provider)?.models ?? []
+}
+
+/** The CLIs rename models: a saved name the CLI no longer lists falls back to its default (''). */
+export function availableModel(statuses: CliStatus[], provider: ProviderId, model: string): string {
+  const models = getModelsForProvider(statuses, provider)
+  return models.length === 0 || models.includes(model) ? model : ''
 }
 
 export function getDefaultModelForProvider(
