@@ -579,7 +579,7 @@ impl Orchestrator {
             } else {
                 "completed"
             };
-            let post = mas_git::checkpoint::capture(&wd).await;
+            let post = mas_git::checkpoint::current_tree(&wd).await;
             let _ = me.writer.flush().await;
             let elapsed = started.elapsed().as_millis() as i64;
             let completion = TurnCompletion {
