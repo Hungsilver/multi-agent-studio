@@ -16,10 +16,11 @@ export interface ContextUsageInfo {
 export function getModelContextLimit(provider: ProviderId, model: string): number {
   const m = (model || '').toLowerCase()
   if (provider === 'claude') {
-    return m.includes('1m') ? 1_000_000 : 200_000
+    // Claude 4.5 and older; everything since has 1M.
+    return /-4-(5|1|2025)/.test(m) ? 200_000 : 1_000_000
   }
   if (provider === 'codex') {
-    return 256_000
+    return 272_000
   }
   // Antigravity (agy) supports multi-family models
   if (m.includes('claude')) return 200_000
@@ -45,11 +46,13 @@ function estimateTurnChars(turn: AiTurn): number {
 export function estimateSessionContextUsage(params: {
   provider: ProviderId
   model: string
+  /** Size the CLI lists for this model. */
+  contextWindow?: number
   turns: AiTurn[]
   memory: SessionMemory
   activeSkillsChars?: number
 }): ContextUsageInfo {
-  const limitTokens = getModelContextLimit(params.provider, params.model)
+  const limitTokens = params.contextWindow ?? getModelContextLimit(params.provider, params.model)
   const compactedUpTo = params.memory.compactedUpToTurnIndex ?? 0
   const activeTurns = params.turns.filter((t) => t.turnIndex > compactedUpTo)
 

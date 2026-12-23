@@ -61,7 +61,7 @@ export function UsageDashboard(): React.JSX.Element {
       <div className="max-w-5xl mx-auto space-y-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <BarChart3 className="w-5 h-5" style={{ color: 'var(--accent)' }} />
+            <BarChart3 className="glass-icon w-4 h-4" style={{ color: 'var(--accent)' }} />
             <h1 className="text-base font-semibold">Hạn mức AI &amp; Thống kê Token, Chi phí</h1>
           </div>
           <button
@@ -78,8 +78,8 @@ export function UsageDashboard(): React.JSX.Element {
 
         {/* Live Quotas & Rate Limits */}
         <section
-          className="p-4 rounded-xl border space-y-3"
-          style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+          className="p-4 rounded-xl border glass-card space-y-3"
+          style={{ backgroundColor: 'var(--glass)', borderColor: 'var(--border)' }}
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -104,7 +104,7 @@ export function UsageDashboard(): React.JSX.Element {
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: meta.color }} />
-                      <span className="font-semibold truncate">{meta.name}</span>
+                      <span className="font-semibold shrink-0">{meta.name}</span>
                       {q.planLabel && (
                         <span
                           className="px-2 py-0.5 rounded-full text-[10.5px] font-medium truncate max-w-[170px]"
@@ -245,8 +245,8 @@ export function UsageDashboard(): React.JSX.Element {
             return (
               <div
                 key={c.label}
-                className="p-4 rounded-xl border space-y-2"
-                style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+                className="p-4 rounded-xl border glass-card space-y-2"
+                style={{ backgroundColor: 'var(--glass)', borderColor: 'var(--border)' }}
               >
                 <div className="flex items-center justify-between text-xs" style={{ color: 'var(--muted)' }}>
                   <span>{c.label}</span>
@@ -260,8 +260,8 @@ export function UsageDashboard(): React.JSX.Element {
 
         {/* By Provider */}
         <div
-          className="p-4 rounded-xl border space-y-3"
-          style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+          className="p-4 rounded-xl border glass-card space-y-3"
+          style={{ backgroundColor: 'var(--glass)', borderColor: 'var(--border)' }}
         >
           <h2 className="text-sm font-semibold">Phân bổ theo Công cụ AI</h2>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -297,8 +297,8 @@ export function UsageDashboard(): React.JSX.Element {
 
         {/* Daily Bar Chart */}
         <div
-          className="p-4 rounded-xl border space-y-3"
-          style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+          className="p-4 rounded-xl border glass-card space-y-3"
+          style={{ backgroundColor: 'var(--glass)', borderColor: 'var(--border)' }}
         >
           <h2 className="text-sm font-semibold">14 ngày gần nhất</h2>
           <div className="space-y-2 text-xs">

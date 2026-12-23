@@ -3,8 +3,39 @@ use serde_json::Value;
 use super::{json_or_text, last_lines, Adapter, BuildInput, CommandSpec, ProcessError, StreamState};
 use crate::events::{js_string, take, AgentEvent, JsonExt};
 use crate::providers::ProviderId;
+use crate::quota;
 
 pub struct Codex;
+
+/// Thread totals and the size of the last model call, from the newest `token_count` in a rollout.
+#[derive(Debug, Default, PartialEq)]
+struct ThreadUsage {
+    input: u64,
+    output: u64,
+    last_call: Option<u64>,
+}
+
+fn parse_thread_usage(rollout: &str) -> Option<ThreadUsage> {
+    rollout.lines().rev().filter(|l| l.contains("\"total_token_usage\"")).find_map(|l| {
+        let v = serde_json::from_str::<Value>(l).ok()?;
+        let info = v.pointer("/payload/info")?;
+        let total = info.get("total_token_usage")?;
+        Some(ThreadUsage {
+            input: total.u("input_tokens")?,
+            output: total.u("output_tokens").unwrap_or(0),
+            last_call: info.pointer("/last_token_usage/total_tokens").and_then(Value::as_u64),
+        })
+    })
+}
+
+/// `codex exec --json` only reports totals for the whole thread; the rollout also has the last call.
+fn thread_usage(thread_id: &str) -> Option<ThreadUsage> {
+    let suffix = format!("{thread_id}.jsonl");
+    let file = quota::newest_rollouts(&quota::home().join(".codex").join("sessions"), usize::MAX)
+        .into_iter()
+        .find(|p| p.file_name().is_some_and(|n| n.to_string_lossy().ends_with(&suffix)))?;
+    parse_thread_usage(&quota::read_tail(&file, 400_000)?)
+}
 
 fn error_text(raw: &str) -> String {
     let t = raw.trim();
@@ -91,6 +122,8 @@ impl Adapter for Codex {
         match j.s("type").unwrap_or("") {
             "thread.started" => {
                 if let Some(t) = j.s("thread_id") {
+                    let before = thread_usage(t).unwrap_or_default();
+                    st.codex_thread = Some((t.into(), before.input, before.output));
                     ev.push(AgentEvent::init(t));
                 }
             }
@@ -154,16 +187,20 @@ impl Adapter for Codex {
             }
             "turn.completed" => {
                 let u = j.get("usage").cloned().unwrap_or(Value::Null);
+                let (thread, input_before, output_before) = st.codex_thread.clone().unwrap_or_default();
+                // Totals below the earlier ones mean this CLI already reports per turn.
+                let this_turn = |total: Option<u64>, before: u64| total.map(|t| t.checked_sub(before).unwrap_or(t));
+                let context_tokens = (!thread.is_empty()).then(|| thread_usage(&thread)).flatten().and_then(|t| t.last_call);
                 ev.push(AgentEvent::TurnComplete {
                     duration_ms: 0,
-                    input_tokens: u.u("input_tokens"),
-                    output_tokens: u.u("output_tokens"),
+                    input_tokens: this_turn(u.u("input_tokens"), input_before),
+                    output_tokens: this_turn(u.u("output_tokens"), output_before),
                     cache_read_tokens: u.u("cached_input_tokens"),
                     cost_usd: None,
                     is_error: false,
                     error_hint: None,
                     permission_denials: None,
-                    context_tokens: None,
+                    context_tokens,
                 });
             }
             "turn.failed" => {
@@ -229,5 +266,19 @@ mod tests {
         assert_eq!(f[0], AgentEvent::error("quota"));
         let legacy = Codex.parse_line(r#"{"msg":{"type":"exec_command_begin","command":["git","status"]}}"#, &mut st);
         assert!(matches!(&legacy[0], AgentEvent::ToolStart { summary, .. } if summary == "git status"));
+    }
+
+    #[test]
+    fn usage_is_per_turn_not_per_thread() {
+        let rollout = r#"{"payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":100,"output_tokens":5},"last_token_usage":{"total_tokens":60}}}}
+{"payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":213018,"output_tokens":822},"last_token_usage":{"total_tokens":27573}}}}
+{"payload":{"type":"token_count","info":null,"note":"total_token_usage"}}"#;
+        assert_eq!(parse_thread_usage(rollout), Some(ThreadUsage { input: 213_018, output: 822, last_call: Some(27_573) }));
+        assert_eq!(parse_thread_usage("{}"), None);
+
+        let mut st = StreamState { codex_thread: Some((String::new(), 158_158, 662)), ..Default::default() };
+        let done = r#"{"type":"turn.completed","usage":{"input_tokens":213018,"output_tokens":822}}"#;
+        let ev = Codex.parse_line(done, &mut st);
+        assert!(matches!(ev[0], AgentEvent::TurnComplete { input_tokens: Some(54_860), output_tokens: Some(160), .. }), "{ev:?}");
     }
 }

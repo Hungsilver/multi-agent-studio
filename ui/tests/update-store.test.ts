@@ -3,6 +3,9 @@ import { useAiStore } from '../src/renderer/stores/useAiStore'
 import { useTerminalStore } from '../src/renderer/stores/useTerminalStore'
 import { useUpdateStore } from '../src/renderer/stores/useUpdateStore'
 
+const confirm = vi.hoisted(() => vi.fn())
+vi.mock('../src/renderer/lib/confirm', () => ({ askConfirm: confirm }))
+
 describe('useUpdateStore', () => {
   const api = {
     checkAppUpdate: vi.fn(),
@@ -10,11 +13,10 @@ describe('useUpdateStore', () => {
     downloadAppUpdate: vi.fn(),
     installAppUpdate: vi.fn()
   }
-  const confirm = vi.fn()
 
   beforeEach(() => {
     vi.resetAllMocks()
-    vi.stubGlobal('window', { workspaceApi: api, confirm })
+    vi.stubGlobal('window', { workspaceApi: api })
     api.checkAppUpdate.mockResolvedValue({ version: '2.0.0', notes: 'n' })
     api.getAppVersion.mockResolvedValue({ installMode: 'packaged' })
     api.downloadAppUpdate.mockResolvedValue({ version: '2.0.0' })

@@ -582,8 +582,8 @@ export function GitWorkspace({
                   if (ws) openGitTab(ws.path, { focus: true })
                 })
               }
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-white font-semibold cursor-pointer"
-              style={{ backgroundColor: 'var(--accent)' }}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-white glass-primary font-semibold cursor-pointer"
+              style={{ backgroundColor: 'var(--accent-fill)' }}
             >
               <FolderPlus className="w-3.5 h-3.5" />
               <span>Chọn thư mục Git</span>
@@ -606,7 +606,7 @@ export function GitWorkspace({
             style={{ backgroundColor: 'var(--header)', borderColor: 'var(--border)' }}
           >
             <div className="flex items-center gap-2 shrink-0 min-w-0">
-              <GitBranch className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
+              <GitBranch className="glass-icon w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
               <span className="font-semibold text-xs truncate max-w-[180px]" title={repoDir}>
                 {activeTab.title}
               </span>
@@ -655,7 +655,7 @@ export function GitWorkspace({
                 <ArrowDownToLine className="w-3.5 h-3.5" />
                 <span className="hidden lg:inline">Pull</span>
                 {summary?.behind ? (
-                  <span className="px-1 rounded text-[10px] font-mono text-white" style={{ backgroundColor: 'var(--info)' }}>
+                  <span className="px-1 rounded text-[10px] font-mono text-white" style={{ backgroundColor: 'var(--info-fill)' }}>
                     {summary.behind}
                   </span>
                 ) : null}
@@ -672,7 +672,7 @@ export function GitWorkspace({
                 <ArrowUpFromLine className="w-3.5 h-3.5" />
                 <span className="hidden lg:inline">Push</span>
                 {summary?.ahead ? (
-                  <span className="px-1 rounded text-[10px] font-mono text-white" style={{ backgroundColor: 'var(--ok)' }}>
+                  <span className="px-1 rounded text-[10px] font-mono text-white" style={{ backgroundColor: 'var(--ok-fill)' }}>
                     {summary.ahead}
                   </span>
                 ) : null}
@@ -748,8 +748,8 @@ export function GitWorkspace({
                     return res.message
                   })
                 }
-                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-white font-medium cursor-pointer disabled:opacity-50"
-                style={{ backgroundColor: 'var(--accent)' }}
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-white glass-primary font-medium cursor-pointer disabled:opacity-50"
+                style={{ backgroundColor: 'var(--accent-fill)' }}
                 title="Push nhánh feature/fix & mở trang tạo Pull/Merge Request"
               >
                 <Send className="w-3.5 h-3.5" />
@@ -1130,8 +1130,8 @@ export function GitWorkspace({
                   await execLines()
                 }}
                 onCommit={(message, opts) => executeCommit(message, opts)}
-                onResolveConflicts={() => void openConflictModalForRepo('CONFLICT', 'Đang xử lý xung đột Git', false)}
-                onAiAutoResolveAllConflicts={() => void openConflictModalForRepo('CONFLICT', 'AI đang tự sửa xung đột Git', true)}
+                onResolveConflicts={() => void openConflictModalForRepo(opState?.incomingRef ?? 'Theirs', 'Đang xử lý xung đột Git', false)}
+                onAiAutoResolveAllConflicts={() => void openConflictModalForRepo(opState?.incomingRef ?? 'Theirs', 'AI đang tự sửa xung đột Git', true)}
                 onOpAction={async (op, action) => {
                   try {
                     const res = await window.workspaceApi.continueOrAbortGitOp(repoDir, op, action)

@@ -281,12 +281,11 @@ export function CommandPalette(): React.JSX.Element | null {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-20 bg-black/55 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-20 glass-scrim"
       onClick={() => setOpen(false)}
     >
       <div
-        className="w-[620px] max-w-[92vw] rounded-xl border shadow-2xl overflow-hidden"
-        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+        className="w-[620px] max-w-[92vw] rounded-xl glass-panel overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2.5 px-4 py-3 border-b" style={{ borderColor: 'var(--border)' }}>

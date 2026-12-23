@@ -43,6 +43,7 @@ import {
   ScanAndCatalogModal,
   ShareTesterModal
 } from './AppsDialogs'
+import { askConfirm } from '../../lib/confirm'
 
 function normalizeSearch(s: string): string {
   return s
@@ -317,7 +318,7 @@ export function AppsWorkspace(): React.JSX.Element {
     async (known: DevAppRuntime[], targetDesc: string): Promise<void> => {
       const running = known.filter((a) => a.running)
       const msg = `Gỡ ${targetDesc} khỏi danh mục (không xóa code)?`
-      if (!window.confirm(running.length > 0 ? `${msg}\n\nCó ${running.length} app đang chạy sẽ bị dừng.` : msg)) {
+      if (!(await askConfirm(running.length > 0 ? `${msg}\n\nCó ${running.length} app đang chạy sẽ bị dừng.` : msg, { danger: true, confirmLabel: 'Gỡ' }))) {
         return
       }
       try {
@@ -418,10 +419,10 @@ export function AppsWorkspace(): React.JSX.Element {
         showToast('Không có app nào đang chạy để dừng.', 'info')
         return
       }
-      if (picked.length > 1 && !window.confirm(`Dừng ${picked.length} ứng dụng đang chọn?`)) return
+      if (picked.length > 1 && !(await askConfirm(`Dừng ${picked.length} ứng dụng đang chọn?`, { danger: true, confirmLabel: 'Dừng' }))) return
     }
 
-    if (act === 'restart' && !window.confirm(`Khởi động lại ${picked.length} ứng dụng?`)) return
+    if (act === 'restart' && !(await askConfirm(`Khởi động lại ${picked.length} ứng dụng?`, { confirmLabel: 'Khởi động lại' }))) return
 
     const ids = picked.map((a) => a.id)
     clearFailed(ids)
@@ -460,7 +461,7 @@ export function AppsWorkspace(): React.JSX.Element {
     const msg = stopFirst
       ? `Chạy "${label}" cho ${app.name}?\nApp đang chạy sẽ được Dừng -> Build -> Khởi động lại tự động.`
       : `Chạy "${label}" cho ${app.name} trong "${app.dir}"?`
-    if (!window.confirm(msg)) return
+    if (!(await askConfirm(msg, { confirmLabel: 'Chạy' }))) return
 
     setBatchBusy(true)
     showToast(`Đang chạy ${label} cho ${app.name}…`, 'info')
@@ -507,7 +508,7 @@ export function AppsWorkspace(): React.JSX.Element {
     const ownerInfo = app.busy
       ? `port ${app.port} đang bị ${app.processName} (PID ${app.busyPid}) chiếm`
       : `tiến trình ${app.processName || app.name} (port ${app.port})`
-    if (!window.confirm(`Dừng ${ownerInfo}?`)) return
+    if (!(await askConfirm(`Dừng ${ownerInfo}?`, { danger: true, confirmLabel: 'Dừng' }))) return
     try {
       const msg = await window.workspaceApi.stopPortOwner(app.port)
       showToast(msg, 'ok')
@@ -612,7 +613,7 @@ export function AppsWorkspace(): React.JSX.Element {
       >
         <div className="flex items-center gap-2.5 flex-wrap">
           <div className="flex items-center gap-1.5">
-            <Rocket className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+            <Rocket className="glass-icon w-4 h-4" style={{ color: 'var(--accent)' }} />
             <span className="text-xs font-semibold">Ứng dụng Dev</span>
             <span
               className="px-2 py-0.5 rounded-full text-[10.5px] font-mono border"
@@ -669,8 +670,8 @@ export function AppsWorkspace(): React.JSX.Element {
             type="button"
             disabled={batchBusy || selectedApps.length === 0}
             onClick={() => void executeBatch('start', selectedApps)}
-            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-white font-medium cursor-pointer disabled:opacity-45"
-            style={{ backgroundColor: 'var(--ok)' }}
+            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-white glass-primary font-medium cursor-pointer disabled:opacity-45"
+            style={{ backgroundColor: 'var(--ok-fill)' }}
             title="Khởi động các app đã chọn"
           >
             <Play className="w-3.5 h-3.5" />
@@ -819,7 +820,7 @@ export function AppsWorkspace(): React.JSX.Element {
                   onChange={(e) => setSelection(e.target.checked ? filteredApps.map((a) => a.id) : [])}
                 />
               </th>
-              {thSort('group', 'Nhóm', 'w-28')}
+              {thSort('group', 'Nhóm', 'w-36')}
               {thSort('name', 'Ứng dụng')}
               {thSort('type', 'Loại', 'w-24')}
               {thSort('port', 'Port', 'w-20')}
@@ -878,7 +879,7 @@ export function AppsWorkspace(): React.JSX.Element {
                       onChange={() => toggleSelectRow(app.id, true)}
                     />
                   </td>
-                  <td className="py-2 px-2.5 font-mono text-[11px] font-semibold" style={{ color: 'var(--muted)' }}>
+                  <td className="whitespace-nowrap py-2 px-2.5 font-mono text-[11px] font-semibold" style={{ color: 'var(--muted)' }}>
                     {app.group}
                   </td>
                   <td className="py-2 px-2.5">
@@ -1031,8 +1032,8 @@ export function AppsWorkspace(): React.JSX.Element {
                       <button
                         type="button"
                         onClick={() => setScanOpen(true)}
-                        className="px-3 py-1.5 rounded-lg text-white font-semibold cursor-pointer"
-                        style={{ backgroundColor: 'var(--accent)' }}
+                        className="px-3 py-1.5 rounded-lg text-white glass-primary font-semibold cursor-pointer"
+                        style={{ backgroundColor: 'var(--accent-fill)' }}
                       >
                         Cấu hình &amp; Quét project
                       </button>
@@ -1080,7 +1081,7 @@ export function AppsWorkspace(): React.JSX.Element {
               window.addEventListener('mouseup', onUp)
             }}
             className="h-1.5 shrink-0 cursor-row-resize hover:bg-indigo-500/40"
-            style={{ backgroundColor: 'var(--border)' }}
+            style={{ backgroundColor: 'var(--glass-line)' }}
           />
           <div
             className="px-3 py-1.5 border-b flex items-center justify-between text-xs shrink-0"
@@ -1177,12 +1178,10 @@ export function AppsWorkspace(): React.JSX.Element {
           <div
             ref={profileMenuRef}
             data-apps-profiles-menu="true"
-            className="fixed z-[130] w-72 rounded-xl border shadow-2xl p-1.5 space-y-1 text-xs"
+            className="fixed z-[130] w-72 rounded-xl glass-panel p-1.5 space-y-1 text-xs"
             style={{
               top: `${profileBtnRef.current.getBoundingClientRect().bottom + 6}px`,
               left: `${Math.max(8, profileBtnRef.current.getBoundingClientRect().right - 288)}px`,
-              backgroundColor: 'var(--surface-elevated)',
-              borderColor: 'var(--border)',
               color: 'var(--text)'
             }}
           >
@@ -1216,8 +1215,8 @@ export function AppsWorkspace(): React.JSX.Element {
                           setProfileMenuOpen(false)
                           void executeBatch('startseq', profApps)
                         }}
-                        className="px-2 py-0.5 rounded text-white text-[10.5px] cursor-pointer"
-                        style={{ backgroundColor: 'var(--accent)' }}
+                        className="px-2 py-0.5 rounded text-white glass-primary text-[10.5px] cursor-pointer"
+                        style={{ backgroundColor: 'var(--accent-fill)' }}
                       >
                         Start theo thứ tự
                       </button>
@@ -1256,8 +1255,8 @@ export function AppsWorkspace(): React.JSX.Element {
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
-                          if (!window.confirm(`Xóa bộ app "${prof.name}"?`)) return
+                        onClick={async () => {
+                          if (!(await askConfirm(`Xóa bộ app "${prof.name}"?`, { danger: true, confirmLabel: 'Xóa' }))) return
                           void window.workspaceApi
                             .removeAppsProfile(prof.name)
                             .then(() => loadConfig())
@@ -1301,12 +1300,10 @@ export function AppsWorkspace(): React.JSX.Element {
             ref={ctxMenuRef}
             role="menu"
             data-apps-context-menu="true"
-            className="fixed z-[130] w-64 rounded-xl border shadow-2xl p-1.5 space-y-0.5 text-xs max-h-[82vh] overflow-y-auto"
+            className="fixed z-[130] w-64 rounded-xl glass-panel p-1.5 space-y-0.5 text-xs max-h-[82vh] overflow-y-auto"
             style={{
               top: `${ctxMenu.top}px`,
               left: `${ctxMenu.left}px`,
-              backgroundColor: 'var(--surface-elevated)',
-              borderColor: 'var(--border)',
               color: 'var(--text)'
             }}
           >

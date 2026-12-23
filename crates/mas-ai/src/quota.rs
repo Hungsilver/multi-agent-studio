@@ -176,7 +176,7 @@ pub fn parse_codex_rate_limits(rl: &Value, stats: LocalStats, at: &str) -> Quota
     }
 }
 
-fn read_tail(p: &Path, max: u64) -> Option<String> {
+pub(crate) fn read_tail(p: &Path, max: u64) -> Option<String> {
     let mut f = std::fs::File::open(p).ok()?;
     let len = f.metadata().ok()?.len();
     if len > max {
@@ -187,7 +187,7 @@ fn read_tail(p: &Path, max: u64) -> Option<String> {
     Some(String::from_utf8_lossy(&b).into_owned())
 }
 
-fn home() -> PathBuf {
+pub(crate) fn home() -> PathBuf {
     std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from).unwrap_or_default()
 }
 
@@ -263,7 +263,7 @@ async fn claude_quota(stats: LocalStats, at: &str) -> QuotaStatus {
     }
 }
 
-fn newest_rollouts(root: &Path, max: usize) -> Vec<PathBuf> {
+pub(crate) fn newest_rollouts(root: &Path, max: usize) -> Vec<PathBuf> {
     let mut files: Vec<(PathBuf, std::time::SystemTime)> = Vec::new();
     let mut stack = vec![(root.to_path_buf(), 0)];
     while let Some((dir, depth)) = stack.pop() {

@@ -174,6 +174,8 @@ export interface CliStatus {
   defaultModel: string | null
   defaultModelSource?: string | null
   models: string[]
+  /** Context size per model, when the CLI lists it. */
+  contextWindows?: Record<string, number>
   installCommand: string
   notes?: string
 }

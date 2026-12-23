@@ -264,8 +264,8 @@ export function AiWorkstation(): React.JSX.Element {
                   }
                 })
               }
-              className="px-4 py-2 rounded-xl text-xs font-semibold text-white cursor-pointer"
-              style={{ backgroundColor: 'var(--accent)' }}
+              className="px-4 py-2 rounded-xl text-xs font-semibold text-white glass-primary cursor-pointer"
+              style={{ backgroundColor: 'var(--accent-fill)' }}
             >
               + Mở thư mục &amp; Tạo phiên đầu tiên
             </button>
@@ -306,8 +306,8 @@ export function AiWorkstation(): React.JSX.Element {
                   <button
                     type="button"
                     onClick={() => setMergeModalOpen(true)}
-                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded font-semibold text-white cursor-pointer"
-                    style={{ backgroundColor: mergeModalState.result.conflicts.length === 0 ? 'var(--ok)' : 'var(--accent)' }}
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded font-semibold text-white glass-primary cursor-pointer"
+                    style={{ backgroundColor: mergeModalState.result.conflicts.length === 0 ? 'var(--ok-fill)' : 'var(--accent-fill)' }}
                   >
                     <GitMerge className="w-3 h-3" />
                     <span>Mở lại Trình Merge</span>
@@ -419,7 +419,7 @@ export function AiWorkstation(): React.JSX.Element {
                           onMouseDown={startResizeHorizontal}
                           onDoubleClick={() => setSplitRatio(0.5)}
                           className="w-1.5 shrink-0 cursor-col-resize hover:bg-indigo-500/40 transition-colors"
-                          style={{ backgroundColor: 'var(--border)' }}
+                          style={{ backgroundColor: 'var(--glass-line)' }}
                           title="Kéo để chỉnh tỉ lệ 2 khung chat (Double-click về 50/50)"
                         />
                       )}

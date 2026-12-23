@@ -183,7 +183,7 @@ export function GitMultiRepoOverview({ onOpenRepo }: GitMultiRepoOverviewProps):
         style={{ backgroundColor: 'var(--header)', borderColor: 'var(--border)' }}
       >
         <div className="flex items-center gap-2.5">
-          <FolderGit2 className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+          <FolderGit2 className="glass-icon w-4 h-4" style={{ color: 'var(--accent)' }} />
           <div>
             <div className="text-sm font-semibold">Quản lý nhiều Git Repository ({allDirs.length})</div>
             <div className="text-[11px]" style={{ color: 'var(--muted)' }}>
@@ -298,9 +298,9 @@ export function GitMultiRepoOverview({ onOpenRepo }: GitMultiRepoOverviewProps):
                 <div
                   key={k}
                   data-git-overview-card={folderName(dir)}
-                  className="p-3.5 rounded-xl border flex flex-col gap-2.5 text-xs transition-colors"
+                  className="p-3.5 rounded-xl border glass-card flex flex-col gap-2.5 text-xs transition-colors"
                   style={{
-                    backgroundColor: 'var(--surface)',
+                    backgroundColor: 'var(--glass)',
                     borderColor: conflicts > 0 ? 'var(--err)' : 'var(--border)'
                   }}
                 >
@@ -328,7 +328,7 @@ export function GitMultiRepoOverview({ onOpenRepo }: GitMultiRepoOverviewProps):
                       {conflicts > 0 && (
                         <span
                           className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold text-white"
-                          style={{ backgroundColor: 'var(--err)' }}
+                          style={{ backgroundColor: 'var(--err-fill)' }}
                         >
                           <AlertTriangle className="w-3 h-3" />
                           {conflicts} conflict
@@ -388,8 +388,8 @@ export function GitMultiRepoOverview({ onOpenRepo }: GitMultiRepoOverviewProps):
                       <button
                         type="button"
                         onClick={() => onOpenRepo(dir)}
-                        className="px-2.5 py-1 rounded-lg font-semibold text-white cursor-pointer"
-                        style={{ backgroundColor: 'var(--accent)' }}
+                        className="px-2.5 py-1 rounded-lg font-semibold text-white glass-primary cursor-pointer"
+                        style={{ backgroundColor: 'var(--accent-fill)' }}
                       >
                         Mở Tab
                       </button>

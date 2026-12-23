@@ -29,7 +29,7 @@ pub fn error_hint(text: &str) -> Option<String> {
     if t.contains("invalid api key") || t.contains("fix external api key") {
         return Some("ANTHROPIC_API_KEY trong biến môi trường đang bị từ chối. Bạn có thể chuyển sang \"Dùng tài khoản /login\" trong Cài đặt.".into());
     }
-    if t.contains("oauth session expired") || t.contains("not logged in") || t.contains("please run /login") {
+    if t.contains("oauth session expired") || t.contains("not logged in") || t.contains("please run /login") || t.contains("claude auth login") {
         return Some("Phiên đăng nhập Claude Code đã hết hạn. Bấm nút Terminal để mở interactive CLI rồi chạy /login.".into());
     }
     if t.contains("issue with the selected model") || (t.contains("model") && t.contains("may not exist")) {
@@ -254,6 +254,7 @@ mod tests {
     #[test]
     fn error_hints() {
         assert!(error_hint("Invalid API key · Fix external API key").unwrap().contains("ANTHROPIC_API_KEY"));
+        assert!(error_hint("Failed to authenticate: this login reached its time limit. Run `claude auth login` to sign in again").unwrap().contains("/login"));
         assert!(error_hint("all good").is_none());
     }
 }

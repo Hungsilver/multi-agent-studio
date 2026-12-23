@@ -168,8 +168,8 @@ export function QuestionOptionsCard({
           data-question-submit="true"
           disabled={disabled || submitted || !hasAnyAnswer}
           onClick={handleSubmit}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white transition-opacity disabled:opacity-40 cursor-pointer"
-          style={{ backgroundColor: 'var(--accent)' }}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white glass-primary transition-opacity disabled:opacity-40 cursor-pointer"
+          style={{ backgroundColor: 'var(--accent-fill)' }}
         >
           <Send className="w-3.5 h-3.5" />
           <span>{submitted ? 'Đã gửi' : 'Gửi lựa chọn'}</span>

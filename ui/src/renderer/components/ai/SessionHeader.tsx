@@ -321,13 +321,11 @@ export function SessionHeader({
                 ref={menuRef}
                 role="menu"
                 aria-label="Chọn AI Tool"
-                className="fixed z-[120] rounded-xl border shadow-2xl p-1.5"
+                className="fixed z-[120] rounded-xl glass-panel p-1.5"
                 style={{
                   top: menuPos.top,
                   left: menuPos.left,
                   width: menuPos.width,
-                  backgroundColor: 'var(--surface-elevated)',
-                  borderColor: 'var(--border)',
                   color: 'var(--text)'
                 }}
               >
@@ -450,13 +448,11 @@ export function SessionHeader({
                 ref={splitMenuRef}
                 role="menu"
                 aria-label="Chia dọc màn hình chat"
-                className="fixed z-[120] rounded-xl border shadow-2xl p-1.5 space-y-1 text-xs"
+                className="fixed z-[120] rounded-xl glass-panel p-1.5 space-y-1 text-xs"
                 style={{
                   top: splitMenuPos.top,
                   left: splitMenuPos.left,
                   width: splitMenuPos.width,
-                  backgroundColor: 'var(--surface-elevated)',
-                  borderColor: 'var(--border)',
                   color: 'var(--text)'
                 }}
               >

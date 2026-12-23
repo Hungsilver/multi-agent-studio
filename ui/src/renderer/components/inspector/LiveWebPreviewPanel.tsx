@@ -274,8 +274,8 @@ export function LiveWebPreviewPanel({
             <button
               type="button"
               onClick={() => navigateTo(currentUrl)}
-              className="px-2.5 py-1 rounded-lg text-white font-medium cursor-pointer"
-              style={{ backgroundColor: 'var(--accent)' }}
+              className="px-2.5 py-1 rounded-lg text-white glass-primary font-medium cursor-pointer"
+              style={{ backgroundColor: 'var(--accent-fill)' }}
             >
               Thử lại
             </button>

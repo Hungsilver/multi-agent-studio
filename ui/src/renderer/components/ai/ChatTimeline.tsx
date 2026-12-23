@@ -28,6 +28,7 @@ import { PlanReviewCard } from './PlanReviewCard'
 import { QuestionOptionsCard } from './QuestionOptionsCard'
 import { parseQuestionsFromMarkdown } from './question-parser'
 import { ToolActivityGroup, type ToolActivityItem } from './ToolActivityGroup'
+import { askConfirm } from '../../lib/confirm'
 
 type RenderBlock =
   | { kind: 'markdown'; text: string }
@@ -276,9 +277,10 @@ export function ChatTimeline({ sessionId, compact = false, onFocusPane }: ChatTi
   const workDir = session.worktreePath || session.workspacePath
 
   const handleRestoreTurn = async (turnId: string, turnIndex: number): Promise<void> => {
-    const ok = window.confirm(
+    const ok = await askConfirm(
       `Khôi phục toàn bộ code trong ${workDir} về trạng thái trước lượt #${turnIndex}?\n\n` +
-        'Mọi thay đổi sau thời điểm đó (của AI ở các lượt sau và của bạn) sẽ bị ghi đè, file tạo mới sẽ bị xoá.'
+        'Mọi thay đổi sau thời điểm đó (của AI ở các lượt sau và của bạn) sẽ bị ghi đè, file tạo mới sẽ bị xoá.',
+      { danger: true, confirmLabel: 'Khôi phục' }
     )
     if (!ok) return
     try {
@@ -652,7 +654,7 @@ export function ChatTimeline({ sessionId, compact = false, onFocusPane }: ChatTi
                         )}
                         <div className="space-y-1 pt-1">
                         <div className="flex items-center gap-1.5 text-[11px]" style={{ color: blk.isError ? 'var(--err)' : 'var(--muted)' }}>
-                          <CheckCircle2 className="w-3.5 h-3.5" style={{ color: blk.isError ? 'var(--err)' : 'var(--ok)' }} />
+                          {blk.isError ? <AlertTriangle className="w-3.5 h-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5" style={{ color: 'var(--ok)' }} />}
                           <span>{blk.isError ? 'Kết thúc với lỗi' : 'Hoàn thành'}</span>
                           {stats && <span>· {stats}</span>}
                         </div>
@@ -670,6 +672,11 @@ export function ChatTimeline({ sessionId, compact = false, onFocusPane }: ChatTi
 
                 {isTurnRunning && (
                   <RunningElapsedLabel startIso={turn.createdAt} providerName={provMeta.name} />
+                )}
+                {turn.status === 'stopped' && (
+                  <div className="text-[11px] pt-1" style={{ color: 'var(--muted)' }}>
+                    Đã dừng
+                  </div>
                 )}
               </div>
 

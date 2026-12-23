@@ -160,8 +160,8 @@ export function FileViewerPanel({ workspacePath, relPath, fullTab = false }: Fil
               type="button"
               disabled={saving}
               onClick={() => void handleSave()}
-              className="flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium text-white cursor-pointer"
-              style={{ backgroundColor: 'var(--accent)' }}
+              className="flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium text-white glass-primary cursor-pointer"
+              style={{ backgroundColor: 'var(--accent-fill)' }}
               title="Lưu file (Ctrl+S)"
             >
               <Save className="w-3 h-3" />

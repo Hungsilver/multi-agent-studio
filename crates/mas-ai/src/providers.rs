@@ -54,17 +54,17 @@ impl ProviderId {
     }
     pub fn preset_models(self) -> &'static [&'static str] {
         match self {
-            Self::Claude => &["sonnet", "opus", "haiku"],
-            Self::Codex => &["gpt-6-luna", "gpt-5.6-terra", "gpt-5.6-luna"],
+            Self::Claude => &["opus", "sonnet", "haiku", "fable", "claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5", "claude-fable-5-2"],
+            Self::Codex => &["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6.1-sol", "gpt-6-luna"],
             Self::Agy => &[
-                "gemini-4-neon-high",
-                "gemini-4-neon-medium",
-                "gemini-4-carbon-high",
-                "gemini-pro-orchestrator-neon",
-                "gemini-pro-orchestrator",
-                "gemini-4-carbon-medium",
-                "claude-opus-5-5-high",
-                "claude-sonnet-5-5-high",
+                "gemini-helium-high",
+                "gemini-helium-xhigh",
+                "gemini-helium-medium",
+                "gemini-helium-low",
+                "gemini-4-hydrogen-high",
+                "gemini-4-hydrogen-xhigh",
+                "gemini-4-hydrogen-medium",
+                "gemini-4-hydrogen-low",
             ],
         }
     }

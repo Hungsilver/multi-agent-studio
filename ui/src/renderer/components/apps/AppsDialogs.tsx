@@ -23,6 +23,7 @@ import type {
   IisSiteInfo
 } from '@shared/types/apps'
 import { CustomSelect } from '../common/CustomSelect'
+import { submitOnEnter } from '../../lib/submit-on-enter'
 
 function DialogShell({
   title,
@@ -45,15 +46,16 @@ function DialogShell({
 
   return (
     <div
-      className="fixed inset-0 z-[130] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-[130] flex items-center justify-center glass-scrim p-4"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-label={title}
         onClick={(e) => e.stopPropagation()}
-        className={`w-full ${maxWidth} rounded-2xl border shadow-2xl p-5 space-y-4 text-xs`}
-        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text)' }}
+        onKeyDown={submitOnEnter}
+        className={`w-full ${maxWidth} rounded-2xl glass-panel p-5 space-y-4 text-xs`}
+        style={{ color: 'var(--text)' }}
       >
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-semibold">{title}</h3>
@@ -287,8 +289,8 @@ export function ScanAndCatalogModal({
             setBusy(true)
             void onSaveAndScan(roots, parseRanges(), showStats).finally(() => setBusy(false))
           }}
-          className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-white font-semibold cursor-pointer disabled:opacity-50"
-          style={{ backgroundColor: 'var(--accent)' }}
+          className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-white glass-primary font-semibold cursor-pointer disabled:opacity-50"
+          style={{ backgroundColor: 'var(--accent-fill)' }}
         >
           <RefreshCw className={`w-3.5 h-3.5 ${busy ? 'animate-spin' : ''}`} />
           <span>{busy ? 'Đang quét…' : 'Lưu và Quét project ngay'}</span>
@@ -473,8 +475,8 @@ export function AddEditAppModal({
               ...(initial?.iis ? { iis: initial.iis } : {})
             }).finally(() => setBusy(false))
           }}
-          className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-white font-semibold cursor-pointer disabled:opacity-50"
-          style={{ backgroundColor: 'var(--accent)' }}
+          className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-white glass-primary font-semibold cursor-pointer disabled:opacity-50"
+          style={{ backgroundColor: 'var(--accent-fill)' }}
         >
           <Save className="w-3.5 h-3.5" />
           <span>{initial ? 'Lưu thay đổi' : 'Thêm ứng dụng'}</span>
@@ -560,8 +562,8 @@ export function IisSitesModal({
             setBusy(true)
             void onAddSites(Array.from(picked)).finally(() => setBusy(false))
           }}
-          className="px-4 py-1.5 rounded-lg text-white font-semibold cursor-pointer disabled:opacity-50"
-          style={{ backgroundColor: 'var(--accent)' }}
+          className="px-4 py-1.5 rounded-lg text-white glass-primary font-semibold cursor-pointer disabled:opacity-50"
+          style={{ backgroundColor: 'var(--accent-fill)' }}
         >
           Thêm / Cập nhật ({picked.size})
         </button>
@@ -601,13 +603,6 @@ export function SaveProfileModal({
             autoFocus
             value={name}
             onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !busy && name.trim()) {
-                e.preventDefault()
-                setBusy(true)
-                void onSave(name.trim()).finally(() => setBusy(false))
-              }
-            }}
             placeholder="vd: HRM Full Stack"
             className="w-full px-3 py-1.5 rounded-lg border outline-none"
             style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--border)', color: 'var(--text)' }}
@@ -625,8 +620,8 @@ export function SaveProfileModal({
             setBusy(true)
             void onSave(name.trim()).finally(() => setBusy(false))
           }}
-          className="px-4 py-1.5 rounded-lg text-white font-semibold cursor-pointer disabled:opacity-50"
-          style={{ backgroundColor: 'var(--accent)' }}
+          className="px-4 py-1.5 rounded-lg text-white glass-primary font-semibold cursor-pointer disabled:opacity-50"
+          style={{ backgroundColor: 'var(--accent-fill)' }}
         >
           Lưu Bộ app
         </button>
@@ -733,8 +728,8 @@ export function ShareTesterModal({
           <button
             type="button"
             onClick={() => copy(info.messageTemplate, 'msg', 'Đã copy toàn bộ tin nhắn gửi Tester')}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-white font-semibold cursor-pointer"
-            style={{ backgroundColor: 'var(--accent)' }}
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-white glass-primary font-semibold cursor-pointer"
+            style={{ backgroundColor: 'var(--accent-fill)' }}
           >
             <Copy className="w-3.5 h-3.5" />
             <span>Copy tin nhắn mẫu</span>

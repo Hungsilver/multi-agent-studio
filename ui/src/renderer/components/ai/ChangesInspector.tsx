@@ -10,6 +10,7 @@ import { useWorkspaceTabsStore } from '../../stores/useWorkspaceTabsStore'
 import { CustomSelect } from '../common/CustomSelect'
 import { MonacoDiffView } from '../common/MonacoDiffView'
 import { removeWorktreeWithConfirm } from '../../lib/worktree-actions'
+import { askConfirm } from '../../lib/confirm'
 
 interface ChangesInspectorProps {
   onRequestWorktreeMerge?: (sessionId: string, repoRoot: string, worktreePath: string, worktreeBranch: string) => void
@@ -103,7 +104,7 @@ export function ChangesInspector({ onRequestWorktreeMerge }: ChangesInspectorPro
 
   const handleRevertOne = async (c: FileChange): Promise<void> => {
     const what = selectedTurn?.preTreeHash ? `về trạng thái trước lượt #${selectedTurn.turnIndex}` : 'về bản đã commit'
-    if (!window.confirm(`Hoàn tác ${c.path} ${what}? Thay đổi hiện tại của file này sẽ mất.`)) return
+    if (!(await askConfirm(`Hoàn tác ${c.path} ${what}? Thay đổi hiện tại của file này sẽ mất.`, { danger: true, confirmLabel: 'Hoàn tác' }))) return
     try {
       if (selectedTurn?.preTreeHash) {
         await window.workspaceApi.restoreFileFromTurn(session.id, selectedTurn.id, c.path)
@@ -174,8 +175,8 @@ export function ChangesInspector({ onRequestWorktreeMerge }: ChangesInspectorPro
             </button>
             <button
               type="button"
-              onClick={() => {
-                if (session.worktreePath && window.confirm('Xóa Worktree này?')) {
+              onClick={async () => {
+                if (session.worktreePath && (await askConfirm('Xóa Worktree này?', { danger: true, confirmLabel: 'Xóa' }))) {
                   void removeWorktreeWithConfirm(session.workspacePath, session.worktreePath, false).then((removed) => {
                     if (removed) showToast('Đã xóa Worktree', 'ok')
                   })
@@ -332,8 +333,8 @@ export function ChangesInspector({ onRequestWorktreeMerge }: ChangesInspectorPro
           <button
             type="button"
             onClick={() => void handleStageAllAndCommit()}
-            className="w-full flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-semibold text-white cursor-pointer"
-            style={{ backgroundColor: 'var(--accent)' }}
+            className="w-full flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-semibold text-white glass-primary cursor-pointer"
+            style={{ backgroundColor: 'var(--accent-fill)' }}
           >
             <GitCommit className="w-3.5 h-3.5" />
             <span>Stage All &amp; Commit</span>
@@ -344,11 +345,11 @@ export function ChangesInspector({ onRequestWorktreeMerge }: ChangesInspectorPro
       {/* Fullscreen Diff Modal */}
       {diffModalOpen && activeDiff && (
         <div
-          className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-6"
+          className="fixed inset-0 z-50 glass-scrim flex items-center justify-center p-6"
           onClick={() => setDiffModalOpen(false)}
         >
           <div
-            className="w-full h-full max-w-6xl rounded-xl border flex flex-col overflow-hidden shadow-2xl"
+            className="w-full h-full max-w-6xl rounded-xl border glass-card shadow-2xl flex flex-col overflow-hidden"
             style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
             onClick={(e) => e.stopPropagation()}
           >

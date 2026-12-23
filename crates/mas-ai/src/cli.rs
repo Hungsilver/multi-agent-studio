@@ -2,6 +2,7 @@
 //! Prefers direct executables over `.ps1`/`.cmd` shims, and runs Codex as
 //! `node.exe codex.js` so fnm aliases keep working.
 
+use std::collections::BTreeMap;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -37,6 +38,7 @@ pub struct CliStatus {
     pub default_model: Option<String>,
     pub default_model_source: Option<String>,
     pub models: Vec<String>,
+    pub context_windows: BTreeMap<String, u64>,
     pub install_command: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub notes: Option<String>,
@@ -86,6 +88,14 @@ pub fn codex_cached_models(codex_home: &Path) -> Vec<String> {
     out
 }
 
+/// Context size Codex lists for each model.
+pub fn codex_context_windows(codex_home: &Path) -> BTreeMap<String, u64> {
+    let raw = std::fs::read_to_string(codex_home.join("models_cache.json")).unwrap_or_default();
+    let v: Value = serde_json::from_str(&raw).unwrap_or_default();
+    let models = v.get("models").and_then(Value::as_array).cloned().unwrap_or_default();
+    models.iter().filter_map(|m| Some((m.get("slug")?.as_str()?.to_string(), m.get("context_window")?.as_u64().filter(|n| *n > 0)?))).collect()
+}
+
 /// If the user left the model empty and config.toml names a model the account
 /// cannot use, fall back to the first available one.
 pub fn effective_codex_model(selected: &str, codex_home: &Path) -> (String, Option<String>) {
@@ -118,45 +128,22 @@ fn read_tail(p: &Path, max: u64) -> Option<String> {
     Some(String::from_utf8_lossy(&buf).into_owned())
 }
 
-static CLAUDE_MODEL: Lazy<Regex> = Lazy::new(|| Regex::new(r#""model"\s*:\s*"(claude-[^"]+)""#).unwrap());
 static AGY_LABEL: Lazy<Regex> = Lazy::new(|| Regex::new(r#"Propagating selected model override to backend:\s*label="([^"]+)""#).unwrap());
 
-pub fn claude_default_model(claude_home: &Path) -> (String, String) {
+/// Only what the user configured: the CLI does not report its built-in default.
+pub fn claude_default_model(claude_home: &Path) -> Option<(String, String)> {
     if let Ok(raw) = std::fs::read_to_string(claude_home.join("settings.json")) {
         if let Some(m) = serde_json::from_str::<Value>(&raw).ok().and_then(|v| v.get("model").and_then(Value::as_str).map(|s| s.trim().to_string())) {
             if !m.is_empty() {
-                return (m, "~/.claude/settings.json".into());
+                return Some((m, "~/.claude/settings.json".into()));
             }
         }
     }
     let env = std::env::var("ANTHROPIC_MODEL").or_else(|_| std::env::var("CLAUDE_MODEL")).unwrap_or_default();
     if !env.trim().is_empty() {
-        return (env.trim().into(), "biến môi trường".into());
+        return Some((env.trim().into(), "biến môi trường".into()));
     }
-    let mut cands: Vec<(PathBuf, std::time::SystemTime)> = Vec::new();
-    if let Ok(projects) = std::fs::read_dir(claude_home.join("projects")) {
-        for p in projects.flatten().filter(|e| e.path().is_dir()) {
-            if let Ok(files) = std::fs::read_dir(p.path()) {
-                for f in files.flatten() {
-                    let path = f.path();
-                    if path.extension().map(|e| e == "jsonl").unwrap_or(false) {
-                        if let Ok(m) = f.metadata().and_then(|m| m.modified()) {
-                            cands.push((path, m));
-                        }
-                    }
-                }
-            }
-        }
-    }
-    cands.sort_by_key(|a| std::cmp::Reverse(a.1));
-    for (p, _) in cands.into_iter().take(3) {
-        if let Some(tail) = read_tail(&p, 131_072) {
-            if let Some(last) = CLAUDE_MODEL.captures_iter(&tail).last() {
-                return (last[1].to_string(), "mặc định Claude CLI".into());
-            }
-        }
-    }
-    ("sonnet".into(), "mặc định CLI".into())
+    None
 }
 
 pub fn agy_default_model(models: &[(String, String)], agy_home: &Path) -> (Option<String>, Option<String>) {
@@ -296,22 +283,21 @@ async fn inspect_one(p: ProviderId, override_path: Option<String>) -> CliStatus 
             default_model: None,
             default_model_source: None,
             models: presets,
+            context_windows: BTreeMap::new(),
             install_command: p.install_command(),
             notes: None,
         };
     };
     let version = capture(&r, &["--version"], 6).await.and_then(|s| s.trim().lines().next().map(String::from)).filter(|s| !s.is_empty());
-    let mut models = presets.clone();
+    let mut models = presets;
     let (default_model, source, mut notes): (Option<String>, Option<String>, Option<String>);
     notes = None;
     match p {
         ProviderId::Claude => {
-            let (m, s) = claude_default_model(&home().join(".claude"));
-            if !models.contains(&m) {
-                models.insert(0, m.clone());
+            (default_model, source) = claude_default_model(&home().join(".claude")).unzip();
+            if let Some(m) = default_model.clone().filter(|m| !models.contains(m)) {
+                models.insert(0, m);
             }
-            default_model = Some(m);
-            source = Some(s);
         }
         ProviderId::Codex => {
             let ch = codex_home();
@@ -328,7 +314,7 @@ async fn inspect_one(p: ProviderId, override_path: Option<String>) -> CliStatus 
                         None => "models_cache.json".into(),
                     });
                 }
-                models = crate::context::dedupe(cached.into_iter().chain(presets));
+                models = cached;
             } else {
                 default_model = cfg.clone();
                 source = cfg.as_ref().map(|_| "~/.codex/config.toml".to_string());
@@ -371,6 +357,7 @@ async fn inspect_one(p: ProviderId, override_path: Option<String>) -> CliStatus 
         default_model,
         default_model_source: source,
         models,
+        context_windows: if p == ProviderId::Codex { codex_context_windows(&codex_home()) } else { BTreeMap::new() },
         install_command: p.install_command(),
         notes,
     }
@@ -386,11 +373,12 @@ mod tests {
         std::fs::write(d.path().join("config.toml"), "# c\nmodel = \"gpt-old\"\n").unwrap();
         std::fs::write(
             d.path().join("models_cache.json"),
-            r#"{"models":[{"slug":"b","visibility":"list","priority":2},{"slug":"a","visibility":"list","priority":1},{"slug":"h","visibility":"hide"}]}"#,
+            r#"{"models":[{"slug":"b","visibility":"list","priority":2,"context_window":500000},{"slug":"a","visibility":"list","priority":1},{"slug":"h","visibility":"hide"}]}"#,
         )
         .unwrap();
         assert_eq!(codex_config_model(d.path()).as_deref(), Some("gpt-old"));
         assert_eq!(codex_cached_models(d.path()), vec!["a", "b"]);
+        assert_eq!(codex_context_windows(d.path()), BTreeMap::from([("b".to_string(), 500_000)]));
         let (m, why) = effective_codex_model("", d.path());
         assert_eq!(m, "a");
         assert!(why.unwrap().contains("gpt-old"));

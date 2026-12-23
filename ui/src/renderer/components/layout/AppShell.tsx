@@ -29,15 +29,14 @@ export function AppShell({ children }: AppShellProps): React.JSX.Element {
   const runningAppsCount = useAppsStore((s) => s.apps.filter((x) => x.running).length)
 
   return (
-    <div className="h-screen w-screen flex flex-col overflow-hidden" style={{ backgroundColor: 'var(--bg)', color: 'var(--text)' }}>
+    <div className="h-screen w-screen flex flex-col overflow-hidden app-backdrop" style={{ color: 'var(--text)' }}>
       <TitleBar />
-      <div className="flex-1 flex min-h-0 overflow-hidden">
+      <div className="flex-1 flex min-h-0 gap-2 px-2 pb-2">
         {/* Left Navigation Rail */}
         {!navRailCollapsed && (
           <nav
             aria-label="Thanh điều hướng chính"
-            className="w-[74px] shrink-0 border-r flex flex-col items-center py-3 gap-1.5 select-none"
-            style={{ backgroundColor: 'var(--header)', borderColor: 'var(--border)' }}
+            className="w-[70px] shrink-0 rounded-2xl glass-bar flex flex-col items-center py-2 gap-1.5 select-none"
           >
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon
@@ -47,9 +46,8 @@ export function AppShell({ children }: AppShellProps): React.JSX.Element {
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  className="relative w-14 py-2 rounded-lg flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer btn-ghost"
+                  className={`relative w-14 py-2 rounded-xl flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer btn-ghost ${active ? 'glass-active' : ''}`}
                   style={{
-                    backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
                     color: active ? 'var(--accent)' : 'var(--muted)'
                   }}
                   title={item.label}
@@ -66,7 +64,7 @@ export function AppShell({ children }: AppShellProps): React.JSX.Element {
                   {item.id === 'apps' && runningAppsCount > 0 && (
                     <span
                       className="absolute top-1 right-1.5 px-1 rounded-full text-[9px] font-mono font-semibold"
-                      style={{ backgroundColor: 'var(--ok)', color: '#fff' }}
+                      style={{ backgroundColor: 'var(--ok-fill)', color: '#fff' }}
                       title={`${runningAppsCount} ứng dụng đang chạy`}
                     >
                       {runningAppsCount}
@@ -79,15 +77,14 @@ export function AppShell({ children }: AppShellProps): React.JSX.Element {
         )}
 
         {/* Main Workspace Surface */}
-        <main className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">{children}</main>
+        <main className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden rounded-2xl glass-content">{children}</main>
       </div>
 
       {toastMessage && (
         <div
           data-toast="true"
-          className="fixed top-12 left-1/2 -translate-x-1/2 max-w-[80vw] z-[140] px-4 py-2 rounded-xl border shadow-2xl text-xs font-medium pointer-events-none text-center"
+          className="fixed top-12 left-1/2 -translate-x-1/2 max-w-[80vw] z-[140] px-4 py-2 rounded-xl glass-panel text-xs font-medium pointer-events-none text-center"
           style={{
-            backgroundColor: 'var(--surface-elevated)',
             borderColor:
               toastMessage.kind === 'err'
                 ? 'var(--err)'

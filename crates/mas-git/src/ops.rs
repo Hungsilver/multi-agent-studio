@@ -81,7 +81,14 @@ pub async fn operation_state(dir: &str) -> RepoOperationState {
     } else {
         "none"
     };
-    RepoOperationState { state, head_branch, incoming_ref: None, conflict_count }
+    let incoming_ref = if state == "merge" {
+        let refs = git(&root, &["for-each-ref", "--points-at", "MERGE_HEAD", "--format=%(refname:short)", "refs/heads", "refs/remotes"]).await;
+        let first = lines(&refs.stdout).map(str::trim).find(|l| !l.is_empty()).map(String::from);
+        first
+    } else {
+        None
+    };
+    RepoOperationState { state, head_branch, incoming_ref, conflict_count }
 }
 
 /// Shared tail for operations that can stop on conflicts.
@@ -671,7 +678,8 @@ mod tests {
         ck(&root, &["commit", "-qam", "o"]).await.unwrap();
         let m = merge(&dir, "other", false).await.unwrap();
         assert_eq!(m.status, "conflict");
-        assert_eq!(operation_state(&dir).await.state, "merge");
+        let op = operation_state(&dir).await;
+        assert_eq!((op.state, op.incoming_ref.as_deref()), ("merge", Some("other")));
         assert!(continue_or_abort(&dir, "merge", "abort").await.unwrap().ok);
         assert_eq!(operation_state(&dir).await.state, "none");
 

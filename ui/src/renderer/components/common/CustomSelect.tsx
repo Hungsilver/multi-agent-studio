@@ -236,7 +236,7 @@ export function CustomSelect<T extends string = string>({
             role="listbox"
             data-select-menu={selectEventId}
             onKeyDown={handleKeyDown}
-            className="fixed z-[160] rounded-xl border shadow-2xl p-1.5 flex flex-col"
+            className="fixed z-[160] rounded-xl glass-panel p-1.5 flex flex-col"
             style={{
               left: `${coords.left}px`,
               ...(coords.top !== undefined ? { top: `${coords.top}px` } : {}),
@@ -244,8 +244,6 @@ export function CustomSelect<T extends string = string>({
               minWidth: `${coords.minWidth}px`,
               maxWidth: 'min(380px, calc(100vw - 16px))',
               maxHeight: `${coords.maxHeight}px`,
-              backgroundColor: 'var(--surface-elevated)',
-              borderColor: 'var(--border)',
               color: 'var(--text)'
             }}
           >

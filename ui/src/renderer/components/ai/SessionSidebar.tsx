@@ -322,7 +322,7 @@ export function SessionSidebar(): React.JSX.Element {
                 style={{ color: 'var(--accent)' }}
                 title={`Worktree: ${sess.worktreeBranch}`}
               >
-                <GitBranch className="w-2.5 h-2.5 shrink-0" />
+                <GitBranch className="w-3 h-3 shrink-0" />
                 <span className="truncate">{sess.worktreeBranch}</span>
               </span>
             )}
@@ -370,7 +370,7 @@ export function SessionSidebar(): React.JSX.Element {
       className="shrink-0 flex flex-col min-h-0 select-none"
       style={{
         width: `${sidebarWidth}px`,
-        backgroundColor: 'var(--surface)'
+        backgroundColor: 'var(--glass)'
       }}
     >
       {/* Header: Search + New Session */}
@@ -392,8 +392,8 @@ export function SessionSidebar(): React.JSX.Element {
           <button
             type="button"
             onClick={openNewDialog}
-            className="p-1.5 rounded-lg text-white transition-opacity hover:opacity-90 cursor-pointer shrink-0"
-            style={{ backgroundColor: 'var(--accent)' }}
+            className="p-1.5 rounded-lg text-white glass-primary transition-opacity hover:opacity-90 cursor-pointer shrink-0"
+            style={{ backgroundColor: 'var(--accent-fill)' }}
             title="Phiên AI mới"
           >
             <Plus className="w-4 h-4" />
@@ -457,8 +457,8 @@ export function SessionSidebar(): React.JSX.Element {
               <button
                 type="button"
                 onClick={openNewDialog}
-                className="px-3 py-1.5 rounded-lg text-xs font-medium text-white cursor-pointer"
-                style={{ backgroundColor: 'var(--accent)' }}
+                className="px-3 py-1.5 rounded-lg text-xs font-medium text-white glass-primary cursor-pointer"
+                style={{ backgroundColor: 'var(--accent-fill)' }}
               >
                 + Bắt đầu phiên mới
               </button>
@@ -556,13 +556,12 @@ export function SessionSidebar(): React.JSX.Element {
       {/* New Session Dialog */}
       {newModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center glass-scrim p-4"
           onClick={() => setNewModalOpen(false)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-2xl border p-5 space-y-4 shadow-2xl"
-            style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+            className="w-full max-w-md rounded-2xl glass-panel p-5 space-y-4"
           >
             <h3 className="text-sm font-semibold">Tạo phiên làm việc AI mới</h3>
 
@@ -665,8 +664,8 @@ export function SessionSidebar(): React.JSX.Element {
                 type="button"
                 disabled={creating}
                 onClick={() => void handleCreate()}
-                className="px-4 py-1.5 rounded-lg text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
-                style={{ backgroundColor: 'var(--accent)' }}
+                className="px-4 py-1.5 rounded-lg text-xs font-semibold text-white glass-primary cursor-pointer disabled:opacity-50"
+                style={{ backgroundColor: 'var(--accent-fill)' }}
               >
                 {creating ? 'Đang tạo…' : 'Tạo phiên'}
               </button>

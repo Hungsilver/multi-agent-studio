@@ -3,17 +3,17 @@ import { createPortal } from 'react-dom'
 import { ArrowRight, CheckCircle2, Workflow } from 'lucide-react'
 import { PROVIDERS, PROVIDER_LIST } from '@shared/constants/providers'
 import type { OrchestratorConfig, ProviderId } from '@shared/types/ai'
-import { getDefaultModelForProvider, getModelsForProvider, useSettingsStore } from '../../stores/useSettingsStore'
+import { availableModel, getDefaultModelForProvider, getModelsForProvider, useSettingsStore } from '../../stores/useSettingsStore'
 import { CustomSelect } from '../common/CustomSelect'
 
 const PRESETS: Array<{ label: string; config: Partial<OrchestratorConfig> }> = [
   {
-    label: 'AGY Neon → Carbon',
+    label: 'AGY Helium → Hydrogen',
     config: {
       plannerProvider: 'agy',
-      plannerModel: 'gemini-4-neon-high',
+      plannerModel: 'gemini-helium-high',
       executorProvider: 'agy',
-      executorModel: 'gemini-4-carbon-medium'
+      executorModel: 'gemini-4-hydrogen-medium'
     }
   },
   {
@@ -29,7 +29,7 @@ const PRESETS: Array<{ label: string; config: Partial<OrchestratorConfig> }> = [
     label: 'AGY → Claude',
     config: {
       plannerProvider: 'agy',
-      plannerModel: 'gemini-pro-orchestrator-neon',
+      plannerModel: 'gemini-helium-high',
       executorProvider: 'claude',
       executorModel: 'sonnet'
     }
@@ -141,13 +141,11 @@ export function OrchestratorWidget(): React.JSX.Element {
             role="dialog"
             aria-label="Cấu hình Orchestrator"
             data-orchestrator-popover="true"
-            className="fixed z-[125] rounded-2xl border shadow-2xl p-4 space-y-3.5 text-xs"
+            className="fixed z-[125] rounded-2xl glass-panel p-4 space-y-3.5 text-xs"
             style={{
               top: `${coords.top}px`,
               left: `${coords.left}px`,
               width: `${coords.width}px`,
-              backgroundColor: 'var(--surface-elevated)',
-              borderColor: 'var(--border)',
               color: 'var(--text)'
             }}
           >
@@ -227,7 +225,7 @@ export function OrchestratorWidget(): React.JSX.Element {
               </div>
               <CustomSelect<string>
                 eventId="orch-select-planner"
-                value={config.plannerModel}
+                value={availableModel(cliStatuses, config.plannerProvider, config.plannerModel)}
                 onChange={(val) => updateConfig({ plannerModel: val })}
                 preferredPlacement="bottom"
                 className="w-full"
@@ -289,7 +287,7 @@ export function OrchestratorWidget(): React.JSX.Element {
               </div>
               <CustomSelect<string>
                 eventId="orch-select-executor"
-                value={config.executorModel}
+                value={availableModel(cliStatuses, config.executorProvider, config.executorModel)}
                 onChange={(val) => updateConfig({ executorModel: val })}
                 preferredPlacement="bottom"
                 className="w-full"

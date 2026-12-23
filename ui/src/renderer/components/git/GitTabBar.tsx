@@ -235,7 +235,7 @@ export function GitTabBar({
               {conflicts > 0 ? (
                 <span
                   className="px-1 rounded text-[9.5px] font-mono font-bold text-white shrink-0"
-                  style={{ backgroundColor: 'var(--err)' }}
+                  style={{ backgroundColor: 'var(--err-fill)' }}
                   title={`${conflicts} file xung đột`}
                 >
                   !{conflicts}
@@ -260,7 +260,7 @@ export function GitTabBar({
               )}
 
               {tab.pinned ? (
-                <Pin className="w-2.5 h-2.5 shrink-0 opacity-75" style={{ color: 'var(--accent)' }} />
+                <Pin className="w-3 h-3 shrink-0 opacity-75" style={{ color: 'var(--accent)' }} />
               ) : (
                 <button
                   type="button"
@@ -309,8 +309,7 @@ export function GitTabBar({
 
         {pickerOpen && (
           <div
-            className="absolute right-0 top-full mt-1.5 w-80 rounded-xl border shadow-2xl p-2 z-[120] text-xs space-y-2"
-            style={{ backgroundColor: 'var(--surface-elevated)', borderColor: 'var(--border)' }}
+            className="absolute right-0 top-full mt-1.5 w-80 rounded-xl glass-panel p-2 z-[120] text-xs space-y-2"
           >
             <div
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border"
@@ -443,12 +442,10 @@ export function GitTabBar({
         createPortal(
           <div
             ref={menuRef}
-            className="fixed z-[140] w-56 rounded-xl border shadow-2xl p-1.5 space-y-0.5 text-xs"
+            className="fixed z-[140] w-56 rounded-xl glass-panel p-1.5 space-y-0.5 text-xs"
             style={{
               left: `${Math.max(8, Math.min(window.innerWidth - 232, contextMenu.x))}px`,
               top: `${Math.max(8, Math.min(window.innerHeight - 280, contextMenu.y))}px`,
-              backgroundColor: 'var(--surface-elevated)',
-              borderColor: 'var(--border)',
               color: 'var(--text)'
             }}
           >
