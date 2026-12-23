@@ -12,6 +12,7 @@ export interface AppPendingEntry {
 }
 
 let appsRefreshSeq = 0
+let appsAppliedSeq = 0
 
 interface AppsState {
   apps: DevAppRuntime[]
@@ -83,11 +84,14 @@ export const useAppsStore = create<AppsState>((set, get) => ({
 
   refreshApps: async (statsOverride, silent = false) => {
     const seq = ++appsRefreshSeq
+    const requestedAt = Date.now()
     if (!silent) set({ loading: true })
     try {
       const wantStats = statsOverride ?? get().config?.showStats ?? false
       const apps = await window.workspaceApi.listDevApps(wantStats)
-      if (seq !== appsRefreshSeq) return
+      // Drop only results older than what is shown: a scan slower than the poll interval must still land.
+      if (seq < appsAppliedSeq) return
+      appsAppliedSeq = seq
 
       const now = Date.now()
       const nextPending = { ...get().pendingMap }
@@ -109,7 +113,8 @@ export const useAppsStore = create<AppsState>((set, get) => ({
           }
           continue
         }
-        if (!pd.doneAt) continue
+        // A scan requested before the action finished may still show the old process.
+        if (!pd.doneAt || requestedAt < pd.doneAt) continue
         if (!app) {
           delete nextPending[id]
           continue
@@ -136,11 +141,12 @@ export const useAppsStore = create<AppsState>((set, get) => ({
       set({
         apps,
         pendingMap: nextPending,
-        failedMap: nextFailed,
-        ...(silent ? {} : { loading: false })
+        failedMap: nextFailed
       })
     } catch {
-      if (seq === appsRefreshSeq && !silent) set({ loading: false })
+      // keep the last known list; the next poll retries
+    } finally {
+      if (!silent) set({ loading: false })
     }
   },
 
