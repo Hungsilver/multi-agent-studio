@@ -1,12 +1,16 @@
 import { Minus, PanelLeftClose, PanelLeftOpen, Search, Square, X } from 'lucide-react'
 import appAvatar from '../../assets/app-avatar.png'
 import { useSettingsStore } from '../../stores/useSettingsStore'
+import { useUpdateStore } from '../../stores/useUpdateStore'
 import { useWorkspaceTabsStore } from '../../stores/useWorkspaceTabsStore'
 import { QuickNote } from './QuickNote'
 
 export function TitleBar(): React.JSX.Element {
   const setCommandPaletteOpen = useSettingsStore((s) => s.setCommandPaletteOpen)
   const navRailCollapsed = useWorkspaceTabsStore((s) => s.navRailCollapsed)
+  const updatePhase = useUpdateStore((s) => s.phase)
+  const updateVersion = useUpdateStore((s) => s.version)
+  const installUpdate = useUpdateStore((s) => s.install)
   const toggleNavRail = useWorkspaceTabsStore((s) => s.toggleNavRail)
 
   return (
@@ -67,6 +71,18 @@ export function TitleBar(): React.JSX.Element {
       </button>
 
       <div className="app-no-drag flex items-center gap-0.5">
+        {(updatePhase === 'ready' || updatePhase === 'installing') && (
+          <button
+            type="button"
+            disabled={updatePhase === 'installing'}
+            onClick={() => void installUpdate()}
+            className="px-2.5 py-1 mr-1 rounded-md text-xs font-medium cursor-pointer disabled:opacity-60"
+            style={{ backgroundColor: 'var(--accent)', color: '#fff' }}
+            title={`Phiên bản ${updateVersion} đã sẵn sàng`}
+          >
+            {updatePhase === 'installing' ? 'Đang cập nhật…' : 'Khởi động lại để cập nhật'}
+          </button>
+        )}
         <QuickNote />
         <button
           type="button"

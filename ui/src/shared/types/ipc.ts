@@ -58,7 +58,6 @@ import type {
 } from './git'
 import type { McpServerInfo, PromptTemplate, RuleFile, SkillItem } from './governance'
 import type {
-  AppInstallUpdateResult,
   AppSettings,
   AppUpdateInfo,
   AppVersionInfo,
@@ -155,8 +154,9 @@ export interface WorkspaceApi {
 
   // App Version & Updates
   getAppVersion: () => Promise<AppVersionInfo>
-  checkAppUpdate: () => Promise<AppUpdateInfo>
-  installAppUpdate: () => Promise<AppInstallUpdateResult>
+  checkAppUpdate: () => Promise<AppUpdateInfo | null>
+  downloadAppUpdate: () => Promise<{ version: string }>
+  installAppUpdate: () => Promise<void>
   runSourceUpdate: () => Promise<{ ptyId: string }>
 
   // AI Sessions & Orchestrator
@@ -345,4 +345,5 @@ export interface WorkspaceApi {
   onPtyExit: (cb: (payload: PtyExitPush) => void) => () => void
   onAppsAlert: (cb: (payload: AppsAlertPush) => void) => () => void
   onGitAiProgress: (cb: (payload: GitAiProgressEvent) => void) => () => void
+  onUpdateProgress: (cb: (payload: { percent: number }) => void) => () => void
 }

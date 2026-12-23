@@ -14,7 +14,8 @@ const PUSH_CHANNELS: Record<string, string> = {
   onPtyExit: 'pty:exit',
   onAppsAlert: 'apps:alert',
   onGitAiProgress: 'git:aiProgress',
-  onNoteDocked: 'note:docked'
+  onNoteDocked: 'note:docked',
+  onUpdateProgress: 'app:updateProgress'
 }
 
 /** Methods whose callers do not await a result (typing into a terminal). */

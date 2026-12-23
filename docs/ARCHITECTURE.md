@@ -10,7 +10,7 @@ crates/
   mas-proc     Môi trường cho process con (PATH dựng lại từ registry/fnm/npm), Job Object, tree kill, run_capture
   mas-pty      Terminal ConPTY (portable-pty), output cắt đúng ranh giới UTF-8, thread riêng chờ exit
   mas-fs       Duyệt, đọc, ghi (atomic), tìm file (ignore/ripgrep), ảnh clipboard
-  mas-system   VS Code, kiểm tra cập nhật, cập nhật từ mã nguồn
+  mas-system   VS Code, cập nhật từ mã nguồn
   mas-git      Git Studio đầy đủ (gọi git CLI): status, hunk/line, nhánh, graph, stash, tag, remote,
                worktree, conflict, turn checkpoint (write-tree)
   mas-gov      Skills, rule files, MCP, prompt templates

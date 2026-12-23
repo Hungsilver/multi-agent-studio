@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { CheckCircle2, Download, ExternalLink, GitBranch, Package, RefreshCw, Settings, TerminalSquare, XCircle } from 'lucide-react'
+import { CheckCircle2, ExternalLink, GitBranch, Package, RefreshCw, Settings, TerminalSquare, XCircle } from 'lucide-react'
 import { PROVIDERS } from '@shared/constants/providers'
 import { ACCENTS, THEMES } from '@shared/constants/themes'
 import type { ProviderId } from '@shared/types/ai'
-import type { AccentName, AppUpdateInfo, AppVersionInfo, ThemeName } from '@shared/types/workspace'
-import { formatIpcError } from '../../lib/os-actions'
+import type { AccentName, AppVersionInfo, ThemeName } from '@shared/types/workspace'
 import { useSettingsStore } from '../../stores/useSettingsStore'
 import { useTerminalStore } from '../../stores/useTerminalStore'
+import { useUpdateStore } from '../../stores/useUpdateStore'
 import { useWorkspaceTabsStore } from '../../stores/useWorkspaceTabsStore'
 
 export function SettingsView(): React.JSX.Element {
@@ -24,53 +24,28 @@ export function SettingsView(): React.JSX.Element {
 
   const [refreshing, setRefreshing] = useState(false)
   const [versionInfo, setVersionInfo] = useState<AppVersionInfo | null>(null)
-  const [checkingUpdate, setCheckingUpdate] = useState(false)
-  const [installingUpdate, setInstallingUpdate] = useState(false)
-  const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null)
+  const update = useUpdateStore()
+  const checkingUpdate = update.phase === 'checking'
+  const updateMessage = {
+    idle: null,
+    checking: null,
+    'up-to-date': 'Bạn đang dùng phiên bản mới nhất.',
+    available: `Đã có phiên bản ${update.version}.`,
+    downloading: `Đang tải phiên bản ${update.version}: ${update.percent}%`,
+    ready: `Phiên bản ${update.version} đã sẵn sàng.`,
+    installing: `Đang cập nhật lên phiên bản ${update.version}…`,
+    error: update.error
+  }[update.phase]
 
   useEffect(() => {
     void window.workspaceApi.getAppVersion().then(setVersionInfo).catch(() => {})
   }, [])
-
-  const handleCheckUpdate = async (): Promise<void> => {
-    setCheckingUpdate(true)
-    try {
-      const info = await window.workspaceApi.checkAppUpdate()
-      setUpdateInfo(info)
-      if (info.status === 'update-available') {
-        showToast('Có bản cập nhật mới cho Multi-Agent Studio', 'info')
-      } else if (info.status === 'up-to-date') {
-        showToast('Bạn đang dùng phiên bản mới nhất', 'ok')
-      }
-    } finally {
-      setCheckingUpdate(false)
-    }
-  }
 
   const handleRunSourceUpdate = async (): Promise<void> => {
     const res = await window.workspaceApi.runSourceUpdate()
     attachExistingPty({ id: res.ptyId, title: 'Cập nhật Multi-Agent Studio', cwd: '', backend: 'conpty' })
     openToolTab({ kind: 'terminal', title: 'Cập nhật Multi-Agent Studio', ptyId: res.ptyId })
     setActiveTab('ai')
-  }
-
-  const handleInstallUpdate = async (): Promise<void> => {
-    setInstallingUpdate(true)
-    showToast('Đang tải bộ cài mới từ GitHub Releases…', 'info')
-    try {
-      const res = await window.workspaceApi.installAppUpdate()
-      showToast(res.message, 'ok')
-      const mode = updateInfo?.installMode ?? versionInfo?.installMode
-      if (mode === 'packaged') {
-        setTimeout(() => {
-          void window.workspaceApi.windowClose()
-        }, 800)
-      }
-    } catch (err) {
-      showToast(formatIpcError(err), 'err')
-    } finally {
-      setInstallingUpdate(false)
-    }
   }
 
   const handleRefreshCli = async (): Promise<void> => {
@@ -132,7 +107,7 @@ export function SettingsView(): React.JSX.Element {
               <button
                 type="button"
                 disabled={checkingUpdate}
-                onClick={() => void handleCheckUpdate()}
+                onClick={() => void update.check()}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border btn-ghost cursor-pointer"
                 style={{ borderColor: 'var(--border)' }}
               >
@@ -144,7 +119,7 @@ export function SettingsView(): React.JSX.Element {
                 type="button"
                 onClick={() =>
                   void window.workspaceApi.openExternalUrl(
-                    updateInfo?.releaseUrl || versionInfo?.releasesUrl || 'https://github.com/Hungsilver/multi-agent-studio/releases'
+                    versionInfo?.releasesUrl || 'https://github.com/Hungsilver/multi-agent-studio/releases'
                   )
                 }
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border btn-ghost cursor-pointer"
@@ -154,28 +129,21 @@ export function SettingsView(): React.JSX.Element {
                 <span>Mở GitHub Releases</span>
               </button>
 
-              {updateInfo?.status === 'update-available' && updateInfo.installerUrl && (
+              {(update.phase === 'ready' || update.phase === 'installing') && (
                 <button
                   type="button"
                   data-settings-install-update-btn="true"
-                  disabled={installingUpdate}
-                  onClick={() => void handleInstallUpdate()}
+                  disabled={update.phase === 'installing'}
+                  onClick={() => void update.install()}
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium cursor-pointer disabled:opacity-50"
                   style={{ backgroundColor: 'var(--accent)', color: '#fff' }}
-                  title={updateInfo.installerName ? `Tải và chạy ${updateInfo.installerName}` : 'Tải và cài đặt bản mới'}
                 >
-                  <Download className={`w-3.5 h-3.5 ${installingUpdate ? 'animate-pulse' : ''}`} />
-                  <span>
-                    {installingUpdate
-                      ? 'Đang tải bộ cài…'
-                      : `Tải & cài đặt${updateInfo.latestVersion ? ` v${updateInfo.latestVersion}` : ''}${
-                          updateInfo.installerSize ? ` (${(updateInfo.installerSize / (1024 * 1024)).toFixed(1)} MB)` : ''
-                        }`}
-                  </span>
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>{update.phase === 'installing' ? 'Đang cập nhật…' : 'Khởi động lại để cập nhật'}</span>
                 </button>
               )}
 
-              {updateInfo?.installMode === 'source' && updateInfo.status === 'update-available' && (
+              {update.phase === 'available' && (
                 <button
                   type="button"
                   onClick={() => void handleRunSourceUpdate()}
@@ -189,39 +157,19 @@ export function SettingsView(): React.JSX.Element {
             </div>
           </div>
 
-          {updateInfo && (
+          {updateMessage && (
             <div
               className="p-3 rounded-lg border space-y-1.5"
-              style={{
-                backgroundColor: 'var(--bg)',
-                borderColor:
-                  updateInfo.status === 'update-available'
-                    ? 'var(--accent)'
-                    : updateInfo.status === 'up-to-date'
-                      ? 'var(--ok)'
-                      : 'var(--border)'
-              }}
+              style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--border)' }}
             >
-              <div
-                className="font-medium"
-                style={{
-                  color:
-                    updateInfo.status === 'update-available'
-                      ? 'var(--accent)'
-                      : updateInfo.status === 'up-to-date'
-                        ? 'var(--ok)'
-                        : updateInfo.status === 'error'
-                          ? 'var(--err)'
-                          : 'var(--info)'
-                }}
-              >
-                {updateInfo.message}
+              <div role="status" className="font-medium" style={{ color: update.phase === 'error' ? 'var(--err)' : 'var(--text)' }}>
+                {updateMessage}
               </div>
-              {updateInfo.releaseNotes && (
+              {update.notes && update.phase !== 'up-to-date' && (
                 <div className="prose-ai max-h-56 overflow-y-auto text-[11px]" style={{ color: 'var(--muted)' }}>
                   {/* Links stay plain text: the webview must not navigate away; "Mở GitHub Releases" opens the page. */}
                   <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: ({ children }) => <span>{children}</span> }}>
-                    {updateInfo.releaseNotes}
+                    {update.notes}
                   </ReactMarkdown>
                 </div>
               )}

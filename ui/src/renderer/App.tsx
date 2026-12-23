@@ -10,6 +10,7 @@ import { useAppsStore } from './stores/useAppsStore'
 import { useGitStore } from './stores/useGitStore'
 import { useSettingsStore } from './stores/useSettingsStore'
 import { useTerminalStore } from './stores/useTerminalStore'
+import { useUpdateStore } from './stores/useUpdateStore'
 import { useWorkspaceTabsStore, type WorkspaceTab } from './stores/useWorkspaceTabsStore'
 
 // Workspaces load on first use: keeps Monaco, xterm, Shiki and friends out of the startup bundle.
@@ -137,6 +138,8 @@ function FullTabTerminal({ tab }: { tab: WorkspaceTab }): React.JSX.Element {
   )
 }
 
+const UPDATE_CHECK_MS = 4 * 60 * 60 * 1000
+
 export function App(): React.JSX.Element {
   const init = useSettingsStore((s) => s.init)
   const loaded = useSettingsStore((s) => s.loaded)
@@ -175,6 +178,17 @@ export function App(): React.JSX.Element {
   }, [loaded])
 
   useEffect(() => {
+    if (!loaded) return
+    const check = (): void => void useUpdateStore.getState().check()
+    const first = setTimeout(check, 5000)
+    const timer = setInterval(check, UPDATE_CHECK_MS)
+    return () => {
+      clearTimeout(first)
+      clearInterval(timer)
+    }
+  }, [loaded])
+
+  useEffect(() => {
     if (!loaded || activeTab === 'apps') return
     const timer = setInterval(() => {
       const s = useAppsStore.getState()
@@ -201,6 +215,7 @@ export function App(): React.JSX.Element {
     const unsub6 = window.workspaceApi.onGitAiProgress((p) => {
       useGitStore.getState().handleGitAiProgress(p)
     })
+    const unsub7 = window.workspaceApi.onUpdateProgress((p) => useUpdateStore.setState({ percent: p.percent }))
     return () => {
       unsub1()
       unsub2()
@@ -208,6 +223,7 @@ export function App(): React.JSX.Element {
       unsub4()
       unsub5()
       unsub6()
+      unsub7()
     }
   }, [handleStreamEvent, handleSessionStatus, appendPtyData, markPtyExited])
 
