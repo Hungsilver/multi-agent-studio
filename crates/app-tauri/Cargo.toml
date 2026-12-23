@@ -26,6 +26,7 @@ tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-window-state = "2"
 tauri-plugin-notification = "2"
+tauri-plugin-updater = "2"
 
 [features]
 # Serve the bundled UI (ui/dist) instead of the Vite dev server. `tauri build` enables it.

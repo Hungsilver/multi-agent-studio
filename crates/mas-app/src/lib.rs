@@ -70,6 +70,10 @@ pub fn devserver_shell_routes(r: &mut Router) {
             "releasesUrl": "https://github.com/Hungsilver/multi-agent-studio/releases"
         }))
     });
+    r.add("checkAppUpdate", |_a: Args| async { Ok(None::<()>) });
+    for name in ["downloadAppUpdate", "installAppUpdate"] {
+        r.add(name, |_a: Args| async { Err::<(), _>(AppError::new("UNSUPPORTED", "Chỉ cập nhật được từ bản cài đặt.")) });
+    }
     r.add("openInExplorer", |a: Args| async move {
         let p: String = a.get(0)?;
         if !std::path::Path::new(&p).exists() {

@@ -56,9 +56,13 @@ $env:MAS_BRIDGE_TOKEN = 'dev'; cargo run -p mas-app --bin mas-devserver
 Bộ cài Windows (NSIS, cài theo người dùng, không cần Admin). Lần đầu Tauri tự tải công cụ NSIS về:
 
 ```powershell
-cd crates\app-tauri; ..\..\ui\node_modules\.bin\tauri build --bundles nsis
-# kết quả: target\release\bundle\nsis\Multi-Agent Studio_<version>_x64-setup.exe
+.\scripts\release.ps1 -Notes "Nội dung thay đổi"
+# kết quả: target\release\bundle\publish\ gồm bộ cài và latest.json
 ```
+
+Tạo GitHub Release với tag `v<version>` rồi tải cả hai file trong `publish\` lên. Studio đọc `latest.json` của Release mới nhất để tự tải bản mới. Tăng phiên bản ở `Cargo.toml`, `crates\app-tauri\tauri.conf.json` và `ui\package.json` trước khi build.
+
+Bản cập nhật được ký bằng khóa riêng `%USERPROFILE%\.tauri\multi-agent-studio.key` (không nằm trong repo). Mất khóa này thì các máy đã cài không nhận được bản cập nhật nữa.
 
 ## Kiểm thử
 

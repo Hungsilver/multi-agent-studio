@@ -1,6 +1,8 @@
 //! Tauri shell. Owns windows, native dialogs and the push transport; all
 //! application logic lives in the `mas-*` crates behind `Studio::router`.
 
+mod updater;
+
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -225,6 +227,7 @@ fn shell_routes(app: AppHandle) -> impl FnOnce(&mut Router) {
                 }))
             }
         });
+        updater::routes(app, r);
     }
 }
 
@@ -243,6 +246,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![rpc])
         .setup(move |app| {
             let handle = app.handle().clone();
