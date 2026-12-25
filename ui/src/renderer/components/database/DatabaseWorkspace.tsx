@@ -1,5 +1,5 @@
 import Editor from '@monaco-editor/react'
-import { ArrowLeft, Check, ChevronDown, Copy, Database, Eye, EyeOff, KeyRound, Play, Plug, Plus, RefreshCw, Square, Table2, Trash2, Unplug } from 'lucide-react'
+import { ArrowLeft, Check, ChevronDown, Copy, Database, Download, Eye, EyeOff, KeyRound, Play, Plug, Plus, RefreshCw, Square, Table2, Trash2, Unplug } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { editor } from 'monaco-editor'
@@ -19,6 +19,11 @@ import { parsePostgresUrl } from './postgres-url'
 import { ROW_COMMANDS, statementCommands } from './sql-commands'
 import { registerSqlCompletion, setSqlCompletionRelations } from './sql-completion'
 import { askConfirm } from '../../lib/confirm'
+import { saveTextWithToast } from '../../lib/export-session'
+import { toCsv } from '@shared/utils/csv'
+import { toFileName } from '@shared/utils/session-export'
+import { rememberSql } from './sql-history'
+import { SqlHistoryMenu } from './SqlHistoryMenu'
 
 const initialConnection: PostgresConnectionInput = {
   host: 'localhost', port: 5432, database: 'postgres', user: 'postgres', password: '', ssl: false
@@ -208,7 +213,7 @@ function ConnectionForm({ busy, profile, template, onSubmit }: {
   )
 }
 
-function ResultGrid({ response, statement }: { response: PostgresQueryResponse; statement?: string }): React.JSX.Element {
+function ResultGrid({ response, statement, name }: { response: PostgresQueryResponse; statement?: string; name: string }): React.JSX.Element {
   // Last statement first: in `BEGIN; UPDATE …` or `SET …; SELECT …` that is the one the user wants.
   const [index, setIndex] = useState(() => Math.max(0, response.results.length - 1))
   const item = response.results[index]
@@ -250,13 +255,18 @@ function ResultGrid({ response, statement }: { response: PostgresQueryResponse; 
         <span className="text-[var(--muted)]">{response.elapsedMs.toLocaleString('vi-VN')} ms</span>
         {item?.truncated && <span className="text-[var(--warn)]">Kết quả đã rút gọn</span>}
         {response.omittedResults > 0 && <span className="text-[var(--warn)]">Còn {response.omittedResults} tập kết quả</span>}
-        {item && item.columns.length > 0 && item.rows.length > 0 && (
-          <button type="button" className="btn-ghost ml-auto inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[var(--muted)]"
+        {item && item.columns.length > 0 && item.rows.length > 0 && <div className="ml-auto flex gap-1">
+          <button type="button" className="btn-ghost inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[var(--muted)]"
+            title="Lưu các dòng đang hiển thị ra file CSV"
+            onClick={() => void saveTextWithToast('Lưu kết quả ra CSV', toFileName(name, 'csv'), toCsv(item.columns, item.rows))}>
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />CSV
+          </button>
+          <button type="button" className="btn-ghost inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[var(--muted)]"
             title="Chép các dòng đang hiển thị (dạng TSV, dán được vào Excel)" onClick={copyTsv}>
             {copied ? <Check className="h-3.5 w-3.5 text-[var(--ok)]" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
             {copied ? 'Đã chép' : 'Chép'}
           </button>
-        )}
+        </div>}
       </div>
       {item && item.columns.length > 0 && (
         <div className="min-h-0 flex-1 overflow-auto">
@@ -501,7 +511,9 @@ export function DatabaseWorkspace({ visible }: { visible: boolean }): React.JSX.
     const statement = selection && !selection.isEmpty()
       ? (instance?.getModel()?.getValueInRange(selection) ?? '').trim()
       : view.sql.trim()
-    if (statement) execute(active.id, statement)
+    if (!statement) return
+    rememberSql(statement, `${active.host}:${active.port}/${active.database}`)
+    execute(active.id, statement)
   }
 
   function stopQuery(): void {
@@ -702,6 +714,23 @@ export function DatabaseWorkspace({ visible }: { visible: boolean }): React.JSX.
                         onClick={() => execute(active.id, 'ROLLBACK')}>ROLLBACK</button>
                     </div>
                   )}
+                  <div className={view.tx === 'open' || view.tx === 'failed' ? '' : 'ml-auto'}>
+                    <SqlHistoryMenu className={buttonClass} onPick={(sql) => {
+                      const before = !view.sql.trim() || view.sql === starterSql ? '' : `${view.sql.trimEnd()}\n\n`
+                      patchView(active.id, () => ({ sql: before + sql }))
+                      // Chọn sẵn câu vừa chèn: Chạy SQL chỉ chạy câu này, không chạy lại phần đang viết
+                      requestAnimationFrame(() => {
+                        const instance = sqlEditor.current
+                        const model = instance?.getModel()
+                        if (!instance || !model) return
+                        const last = model.getLineCount()
+                        const first = last - sql.split('\n').length + 1
+                        instance.setSelection({ startLineNumber: first, startColumn: 1, endLineNumber: last, endColumn: model.getLineMaxColumn(last) })
+                        instance.revealLineInCenterIfOutsideViewport(first)
+                        instance.focus()
+                      })
+                    }} />
+                  </div>
                   {activeBusy ? (
                     <button type="button" title="Huỷ câu lệnh đang chạy trên máy chủ" className={`${buttonClass} !border-[var(--err)] !text-[var(--err)]`} onClick={stopQuery}>
                       <Square className="h-3.5 w-3.5" aria-hidden="true" />Dừng
@@ -729,7 +758,7 @@ export function DatabaseWorkspace({ visible }: { visible: boolean }): React.JSX.
                 </div>
                 {activeBusy && !view.response && <p role="status" className="p-3 text-xs text-[var(--muted)]">Đang xử lý…</p>}
                 {!activeBusy && !view.response && <p className="p-3 text-xs text-[var(--muted)]">Chọn bảng để xem dữ liệu hoặc chạy câu lệnh SQL.</p>}
-                {view.response && <ResultGrid key={`${active.id}:${view.source}`} response={view.response} statement={view.statement} />}
+                {view.response && <ResultGrid key={`${active.id}:${view.source}`} response={view.response} statement={view.statement} name={view.statement ? active.database : view.source} />}
               </section>
             </div>
           </>

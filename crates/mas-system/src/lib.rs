@@ -1,5 +1,8 @@
 //! OS integration that is not tied to a window: VS Code, source updates.
 
+mod folders;
+mod health;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -69,6 +72,7 @@ impl Module for SystemModule {
         "system"
     }
     fn routes(self: Arc<Self>, r: &mut Router) {
+        health::routes(r);
         r.add("openInVsCode", |a: mas_core::Args| async move {
             let p: String = a.get(0)?;
             tokio::task::spawn_blocking(move || open_in_vscode(&p)).await?

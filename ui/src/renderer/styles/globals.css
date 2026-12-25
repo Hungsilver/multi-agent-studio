@@ -199,6 +199,29 @@ body,
   overflow-wrap: normal;
 }
 
+.turn-reveal {
+  animation: turn-reveal 1.8s ease-out;
+}
+
+@keyframes turn-reveal {
+  0%,
+  40% {
+    outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent);
+    outline-offset: 10px;
+    border-radius: 6px;
+  }
+  100% {
+    outline: 2px solid transparent;
+    outline-offset: 10px;
+  }
+}
+
+mark {
+  border-radius: 3px;
+  background-color: color-mix(in srgb, var(--accent) 32%, transparent);
+  color: inherit;
+}
+
 .btn-ghost:hover {
   background-color: color-mix(in srgb, var(--text) 8%, transparent);
 }

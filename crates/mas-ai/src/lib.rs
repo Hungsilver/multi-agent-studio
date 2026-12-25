@@ -299,6 +299,7 @@ impl Module for AiModule {
         });
         route!(r, s, "importClaudeTranscript", |m, a| m.import_claude(&a.get::<String>(0)?).await);
         route!(r, s, "getUsageSummary", |m, _a| m.store().usage_summary().await);
+        route!(r, s, "searchHistory", |m, a| m.store().search_history(&a.get::<String>(0)?, 20).await);
         route!(r, s, "getProviderQuotas", |m, a| quota::provider_quotas(m.store(), a.or(0, false)?, a.opt(1)?).await);
         route!(r, s, "getCliStatuses", |m, a| {
             let st = m.settings().await;

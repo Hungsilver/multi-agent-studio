@@ -20,6 +20,7 @@ import {
   removeSplitPaneId
 } from '@shared/utils/split-panes'
 import { applySessionStatusToTurns, applyStreamEventToTurns } from '@shared/utils/turn-state'
+import { useSettingsStore } from './useSettingsStore'
 import { useWorkspaceTabsStore, type InspectorPanelKind } from './useWorkspaceTabsStore'
 
 export type WorkspaceViewMode = 'chat' | 'split' | 'terminal'
@@ -39,8 +40,22 @@ export interface SessionCustomTask {
   createdAt: string
 }
 
+export interface SendPromptParams {
+  sessionId: string
+  prompt: string
+  provider?: ProviderId
+  model?: string
+  effort?: EffortLevel
+  permissionMode?: PermissionMode
+  attachments?: AiAttachment[]
+  orchestrator?: OrchestratorConfig
+}
+
+export type QueuedPrompt = SendPromptParams & { id: string }
+
 const TASKS_STORAGE_KEY = 'mas:session-tasks:v1'
 const SPLIT_STORAGE_KEY = 'mas:split-panes:v1'
+const QUEUE_STORAGE_KEY = 'mas:prompt-queue:v1'
 
 interface PersistedSplitPanes {
   paneSessionIds: string[]
@@ -101,6 +116,26 @@ function saveCustomTasks(data: Record<string, SessionCustomTask[]>): void {
   }
 }
 
+/** Hàng đợi còn lại từ lần mở trước: chỉ hiện lại, không tự gửi khi vừa mở app. */
+export function loadQueue(): Record<string, QueuedPrompt[]> {
+  if (typeof window === 'undefined' || !window.localStorage) return {}
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(QUEUE_STORAGE_KEY) ?? '{}') as Record<string, QueuedPrompt[]>
+    return Object.fromEntries(Object.entries(raw ?? {}).filter(([, q]) => Array.isArray(q) && q.length > 0))
+  } catch {
+    return {}
+  }
+}
+
+function saveQueue(data: Record<string, QueuedPrompt[]>): void {
+  if (typeof window === 'undefined' || !window.localStorage) return
+  try {
+    window.localStorage.setItem(QUEUE_STORAGE_KEY, JSON.stringify(data))
+  } catch {
+    // hết chỗ lưu: hàng đợi vẫn dùng được trong lần chạy này
+  }
+}
+
 // ---- Gộp (batch) stream event: mỗi delta không còn tạo lại toàn bộ mảng turns ----
 interface QueuedEvent {
   sessionId: string
@@ -112,6 +147,11 @@ let flushTimer: ReturnType<typeof setTimeout> | null = null
 let flushHandler: (() => void) | null = null
 let selectSeq = 0
 const STREAM_FLUSH_MS = 40
+/** Orchestrator báo rảnh giữa hai pha rồi chạy tiếp ngay, nên chờ một nhịp trước khi gửi yêu cầu đang đợi. */
+const QUEUE_DELAY_MS = 500
+/** Phiên bị người dùng bấm Dừng: giữ hàng đợi lại, không tự gửi tiếp. */
+const stoppedByUser = new Set<string>()
+const sendingQueued = new Set<string>()
 
 function scheduleFlush(): void {
   if (flushTimer !== null) return
@@ -143,6 +183,10 @@ interface AiState {
   inspectorTab: InspectorTab
   selectedTurnForDiff: string | null
   draftBySession: Record<string, string>
+  /** Yêu cầu chờ gửi khi phiên chạy xong lượt hiện tại. */
+  queueBySession: Record<string, QueuedPrompt[]>
+  /** Lượt cần cuộn tới sau khi mở phiên từ kết quả tìm kiếm. */
+  revealTurn: { sessionId: string; turnId: string } | null
 
   loadSessions: () => Promise<void>
   ensureSessionDetail: (sessionId: string) => Promise<void>
@@ -159,16 +203,10 @@ interface AiState {
     patch: Partial<Pick<AiSession, 'title' | 'model' | 'effort' | 'permissionMode' | 'pinned'>>
   ) => Promise<void>
   switchProvider: (sessionId: string, provider: ProviderId, model?: string) => Promise<number>
-  sendPrompt: (params: {
-    sessionId: string
-    prompt: string
-    provider?: ProviderId
-    model?: string
-    effort?: EffortLevel
-    permissionMode?: PermissionMode
-    attachments?: AiAttachment[]
-    orchestrator?: OrchestratorConfig
-  }) => Promise<{ turnId: string } | void>
+  sendPrompt: (params: SendPromptParams) => Promise<{ turnId: string } | void>
+  enqueuePrompt: (params: SendPromptParams) => void
+  removeQueued: (sessionId: string, id: string) => void
+  sendNextQueued: (sessionId: string) => Promise<void>
   stopRun: (sessionId: string) => Promise<void>
   updateMemory: (sessionId: string, patch: Partial<Omit<SessionMemory, 'sessionId' | 'updatedAt'>>) => Promise<void>
   compactMemory: (sessionId: string) => Promise<void>
@@ -255,6 +293,8 @@ export const useAiStore = create<AiState>((set, get) => {
   inspectorTab: 'changes',
   selectedTurnForDiff: null,
   draftBySession: {},
+  queueBySession: loadQueue(),
+  revealTurn: null,
 
   loadSessions: async () => {
     const sessions = await window.workspaceApi.listSessions()
@@ -470,8 +510,10 @@ export const useAiStore = create<AiState>((set, get) => {
       delete nextDetails[sessionId]
       const nextUnread = { ...s.unreadSessionIds }
       delete nextUnread[sessionId]
+      const { [sessionId]: _queue, ...queueBySession } = s.queueBySession
       return {
         sessions,
+        queueBySession,
         paneSessionIds: remainingPanes,
         focusedPaneIdx: nextFocused,
         detailsBySessionId: nextDetails,
@@ -554,7 +596,41 @@ export const useAiStore = create<AiState>((set, get) => {
     }))
   },
 
+  enqueuePrompt: (params) =>
+    set((s) => ({
+      queueBySession: {
+        ...s.queueBySession,
+        [params.sessionId]: [...(s.queueBySession[params.sessionId] ?? []), { ...params, id: crypto.randomUUID() }]
+      }
+    })),
+
+  removeQueued: (sessionId, id) =>
+    set((s) => ({
+      queueBySession: { ...s.queueBySession, [sessionId]: (s.queueBySession[sessionId] ?? []).filter((q) => q.id !== id) }
+    })),
+
+  sendNextQueued: async (sessionId) => {
+    const next = get().queueBySession[sessionId]?.[0]
+    const running = get().sessions.find((s) => s.id === sessionId)?.status === 'running'
+    if (!next || running || sendingQueued.has(sessionId)) return
+    sendingQueued.add(sessionId)
+    try {
+      const { id: _id, ...params } = next
+      get().removeQueued(sessionId, next.id)
+      await get().sendPrompt(params)
+    } catch (err) {
+      set((s) => ({ queueBySession: { ...s.queueBySession, [sessionId]: [next, ...(s.queueBySession[sessionId] ?? [])] } }))
+      // BUSY: một lượt khác vừa chen vào; hàng đợi sẽ chạy tiếp khi lượt đó xong
+      if ((err as { code?: string })?.code !== 'BUSY') {
+        useSettingsStore.getState().showToast(err instanceof Error ? err.message : 'Không gửi được yêu cầu đang chờ', 'err')
+      }
+    } finally {
+      sendingQueued.delete(sessionId)
+    }
+  },
+
   stopRun: async (sessionId) => {
+    stoppedByUser.add(sessionId)
     await window.workspaceApi.stopRun(sessionId)
   },
 
@@ -729,6 +805,10 @@ export const useAiStore = create<AiState>((set, get) => {
 
   handleSessionStatus: (sessionId, status) => {
     flushQueuedEvents()
+    if (status !== 'running') {
+      const stopped = stoppedByUser.delete(sessionId)
+      if (status === 'idle' && !stopped) setTimeout(() => void get().sendNextQueued(sessionId), QUEUE_DELAY_MS)
+    }
     set((s) => {
       const cached = s.detailsBySessionId[sessionId]
       const updatedCached = cached
@@ -768,4 +848,8 @@ export const useAiStore = create<AiState>((set, get) => {
     void window.workspaceApi.listSessions().then((sessions) => set({ sessions }))
   }
   }
+})
+
+useAiStore.subscribe((s, prev) => {
+  if (s.queueBySession !== prev.queueBySession) saveQueue(s.queueBySession)
 })

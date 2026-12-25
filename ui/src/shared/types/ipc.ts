@@ -56,6 +56,7 @@ import type {
   StashEntry,
   WorktreeInfo
 } from './git'
+import type { CleanResult, FolderSizes, HealthChecks, HealthSnapshot, JunkGroup, JunkId, StartupApp, StartupSource, WindowsSettingsPage } from './health'
 import type { McpServerInfo, PromptTemplate, RuleFile, SkillItem } from './governance'
 import type {
   AppSettings,
@@ -77,6 +78,23 @@ export interface SendPromptRequest {
   permissionMode?: PermissionMode
   attachments?: AiAttachment[]
   orchestrator?: OrchestratorConfig
+}
+
+export interface HistoryHit {
+  sessionId: string
+  sessionTitle: string
+  provider: ProviderId
+  turnId: string
+  turnIndex: number
+  createdAt: string
+  role: 'user' | 'assistant'
+  snippet: string
+}
+
+export interface FileTextHit {
+  relPath: string
+  line: number
+  text: string
 }
 
 export interface CreateSessionRequest {
@@ -141,6 +159,19 @@ export interface WorkspaceApi {
   openInVsCode: (targetPath: string) => Promise<void>
   openExternalUrl: (url: string) => Promise<void>
 
+  // Computer health
+  getHealthSnapshot: () => Promise<HealthSnapshot>
+  getHealthChecks: () => Promise<HealthChecks>
+  endProcesses: (name: string, pids: number[]) => Promise<number>
+  /** Starts measuring, or reports progress of the running scan of the same folder. */
+  getFolderSizes: (path: string, restart?: boolean) => Promise<FolderSizes>
+  stopFolderScan: () => Promise<void>
+  scanJunk: () => Promise<JunkGroup[]>
+  cleanJunk: (ids: JunkId[]) => Promise<CleanResult>
+  listStartupApps: () => Promise<StartupApp[]>
+  setStartupApp: (source: StartupSource, name: string, enabled: boolean) => Promise<void>
+  openWindowsSettings: (page: WindowsSettingsPage) => Promise<void>
+
   // Settings & Workspaces
   getSettings: () => Promise<AppSettings>
   updateSettings: (patch: Partial<AppSettings>) => Promise<AppSettings>
@@ -183,10 +214,14 @@ export interface WorkspaceApi {
   stopRun: (sessionId: string) => Promise<void>
   importClaudeTranscript: (sessionId: string) => Promise<AiTurn[]>
   getUsageSummary: () => Promise<UsageSummary>
+  searchHistory: (query: string) => Promise<HistoryHit[]>
   getProviderQuotas: (forceRefresh?: boolean, agyReferenceCap5h?: number) => Promise<ProviderQuotaStatus[]>
 
   // Context & Attachments
   searchWorkspaceFiles: (dir: string, query: string) => Promise<string[]>
+  searchFileContents: (dir: string, query: string) => Promise<FileTextHit[]>
+  /** Opens the save dialog; resolves to the saved path, or null when cancelled. */
+  saveTextFile: (title: string, defaultName: string, content: string) => Promise<string | null>
   saveClipboardImage: (sessionId: string, base64DataUrl: string) => Promise<AiAttachment>
   listWorkspaceDir: (rootDir: string, relDir?: string) => Promise<FileTreeEntry[]>
   readWorkspaceFile: (rootDir: string, relPath: string) => Promise<WorkspaceFileContent>

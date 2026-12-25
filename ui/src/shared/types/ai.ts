@@ -226,6 +226,16 @@ export interface UsageByProvider {
   durationMs: number
 }
 
+/** Model name ('' = CLI default) or workspace path. */
+export interface UsageGroup {
+  key: string
+  provider: ProviderId
+  turns: number
+  inputTokens: number
+  outputTokens: number
+  costUsd: number
+}
+
 export interface UsageSummary {
   totalTurns: number
   totalInputTokens: number
@@ -233,5 +243,7 @@ export interface UsageSummary {
   totalCostUsd: number
   totalDurationMs: number
   byProvider: UsageByProvider[]
+  byModel: UsageGroup[]
+  byWorkspace: UsageGroup[]
   daily: UsageDailyPoint[]
 }

@@ -84,6 +84,9 @@ pub enum AgentEvent {
         cache_read_tokens: Option<u64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cost_usd: Option<f64>,
+        /// What the CLI reported: the running total of the whole conversation.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        session_cost_usd: Option<f64>,
         is_error: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         error_hint: Option<String>,
@@ -128,6 +131,7 @@ impl AgentEvent {
             output_tokens: None,
             cache_read_tokens: None,
             cost_usd: None,
+            session_cost_usd: None,
             is_error,
             error_hint: None,
             permission_denials: None,

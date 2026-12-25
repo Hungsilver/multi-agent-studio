@@ -91,6 +91,31 @@ pub const MIGRATIONS: &[Migration] = &[Migration {
         );
         CREATE INDEX ai_events_turn ON ai_events(turn_id, seq);
     ",
+}, Migration {
+    // Claude reports the running total of a resumed conversation and older versions stored it as the turn's cost.
+    // Only conversations whose cost never goes down are totals; the others already hold per-turn costs.
+    id: "ai/002_claude_turn_cost",
+    sql: "
+        CREATE TEMP TABLE cost_fix AS
+        WITH t AS (
+            SELECT id, session_id, turn_index, cost_usd AS total,
+                (SELECT json_extract(e.payload_json, '$.providerSessionId') FROM ai_events e
+                 WHERE e.turn_id = ai_turns.id AND e.event_type = 'session.init' ORDER BY e.seq DESC LIMIT 1) AS psid
+            FROM ai_turns WHERE provider = 'claude' AND cost_usd IS NOT NULL
+        ), d AS (
+            SELECT *, LAG(total) OVER (PARTITION BY session_id, psid ORDER BY turn_index) AS prev FROM t WHERE psid IS NOT NULL
+        )
+        SELECT id, total, total - prev AS cost FROM d
+        WHERE prev IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM d x WHERE x.session_id = d.session_id AND x.psid = d.psid AND x.total < x.prev);
+        UPDATE ai_turns SET cost_usd = (SELECT cost FROM cost_fix f WHERE f.id = ai_turns.id)
+        WHERE id IN (SELECT id FROM cost_fix);
+        UPDATE ai_events SET payload_json = json_set(payload_json,
+            '$.sessionCostUsd', (SELECT total FROM cost_fix f WHERE f.id = turn_id),
+            '$.costUsd', (SELECT cost FROM cost_fix f WHERE f.id = turn_id))
+        WHERE event_type = 'turn.complete' AND turn_id IN (SELECT id FROM cost_fix);
+        DROP TABLE cost_fix;
+    ",
 }];
 
 const SESSION_COLS: &str = "s.id, s.workspace_id, s.workspace_path, s.provider, s.provider_session_id, s.title, s.model, s.effort,
@@ -616,8 +641,25 @@ impl Store {
                         }))
                     })?
                     .collect::<rusqlite::Result<_>>()?;
+                let grouped = |key: &str| -> Result<Vec<Value>> {
+                    let mut st = c.prepare(&format!(
+                        "SELECT {key} k, MIN(t.provider), COUNT(*), COALESCE(SUM(t.input_tokens),0), COALESCE(SUM(t.output_tokens),0), COALESCE(SUM(t.cost_usd),0)
+                         FROM ai_turns t JOIN ai_sessions s ON s.id = t.session_id WHERE t.status != 'running'
+                         GROUP BY k {} ORDER BY COALESCE(SUM(t.input_tokens),0) + COALESCE(SUM(t.output_tokens),0) DESC LIMIT 12",
+                        if key == "t.model" { ", t.provider" } else { "" }
+                    ))?;
+                    let rows = st.query_map([], |r| {
+                        Ok(serde_json::json!({
+                            "key": r.get::<_, String>(0)?, "provider": r.get::<_, String>(1)?, "turns": r.get::<_, i64>(2)?,
+                            "inputTokens": r.get::<_, i64>(3)?, "outputTokens": r.get::<_, i64>(4)?, "costUsd": r.get::<_, f64>(5)?
+                        }))
+                    })?;
+                    Ok(rows.collect::<rusqlite::Result<_>>()?)
+                };
+                let by_model = grouped("t.model")?;
+                let by_workspace = grouped("s.workspace_path")?;
                 let mut dq = c.prepare(
-                    "SELECT substr(created_at,1,10) d, COUNT(*), COALESCE(SUM(input_tokens),0), COALESCE(SUM(output_tokens),0), COALESCE(SUM(cost_usd),0)
+                    "SELECT date(created_at, 'localtime') d, COUNT(*), COALESCE(SUM(input_tokens),0), COALESCE(SUM(output_tokens),0), COALESCE(SUM(cost_usd),0)
                      FROM ai_turns WHERE status != 'running' GROUP BY d ORDER BY d DESC LIMIT 14",
                 )?;
                 let mut daily: Vec<Value> = dq
@@ -631,8 +673,49 @@ impl Store {
                 daily.reverse();
                 Ok(serde_json::json!({
                     "totalTurns": tot.0, "totalInputTokens": tot.1, "totalOutputTokens": tot.2, "totalCostUsd": tot.3,
-                    "totalDurationMs": tot.4, "byProvider": by_provider, "daily": daily
+                    "totalDurationMs": tot.4, "byProvider": by_provider, "byModel": by_model, "byWorkspace": by_workspace, "daily": daily
                 }))
+            })
+            .await
+    }
+
+    /// Turns whose prompt or reply contains `query` (case and diacritics ignored), newest first.
+    /// shortcut: scans stored text on every call; switch to an FTS5 table if histories grow past ~100 MB.
+    pub async fn search_history(&self, query: &str, limit: usize) -> Result<Vec<Value>> {
+        let needle = mas_core::text::fold(query.trim());
+        if needle.is_empty() {
+            return Ok(vec![]);
+        }
+        self.db
+            .run(move |c| {
+                let mut turns = c.prepare(
+                    "SELECT s.id, s.title, t.provider, t.id, t.turn_index, t.created_at, t.user_prompt
+                     FROM ai_turns t JOIN ai_sessions s ON s.id = t.session_id ORDER BY t.created_at DESC",
+                )?;
+                let mut reply = c.prepare(
+                    "SELECT json_extract(payload_json, '$.text') FROM ai_events WHERE turn_id=?1 AND event_type='text.delta' ORDER BY seq, id",
+                )?;
+                let mut out = Vec::new();
+                let mut rows = turns.query([])?;
+                while let Some(r) = rows.next()? {
+                    let turn_id: String = r.get(3)?;
+                    let mut role = "user";
+                    let mut hit = mas_core::text::snippet(&r.get::<_, String>(6)?, &needle, 140);
+                    if hit.is_none() {
+                        role = "assistant";
+                        let parts = reply.query_map([&turn_id], |e| e.get::<_, Option<String>>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
+                        hit = mas_core::text::snippet(&parts.into_iter().flatten().collect::<String>(), &needle, 140);
+                    }
+                    let Some(snippet) = hit else { continue };
+                    out.push(serde_json::json!({
+                        "sessionId": r.get::<_, String>(0)?, "sessionTitle": r.get::<_, String>(1)?, "provider": r.get::<_, String>(2)?,
+                        "turnId": turn_id, "turnIndex": r.get::<_, i64>(4)?, "createdAt": r.get::<_, String>(5)?, "role": role, "snippet": snippet
+                    }));
+                    if out.len() >= limit {
+                        break;
+                    }
+                }
+                Ok(out)
             })
             .await
     }
@@ -733,6 +816,44 @@ mod tests {
         Store::new(db)
     }
 
+    #[test]
+    fn migration_turns_running_totals_into_turn_costs() {
+        let db = Storage::in_memory().unwrap();
+        db.migrate(&MIGRATIONS[..1]).unwrap();
+        db.sync(|c| {
+            // s1 holds running totals, s2 holds real per-turn costs (they go down).
+            for (sid, costs) in [("s1", [0.15, 0.16, 0.18]), ("s2", [0.15, 0.02, 0.03])] {
+                c.execute(
+                    "INSERT INTO ai_sessions (id, workspace_id, workspace_path, provider, title, model, effort, permission_mode, pinned, created_at, updated_at)
+                     VALUES (?1, 'w', 'C:/w', 'claude', '', '', '', '', 0, '', '')",
+                    [sid],
+                )?;
+                for (i, cost) in costs.iter().enumerate() {
+                    let id = format!("{sid}-{i}");
+                    c.execute(
+                        "INSERT INTO ai_turns (id, session_id, turn_index, provider, user_prompt, status, cost_usd, created_at) VALUES (?1, ?2, ?3, 'claude', '', 'completed', ?4, '')",
+                        params![id, sid, i as i64, cost],
+                    )?;
+                    for (seq, kind, body) in [
+                        (0, "session.init", format!(r#"{{"type":"session.init","providerSessionId":"p-{sid}"}}"#)),
+                        (1, "turn.complete", format!(r#"{{"type":"turn.complete","durationMs":1,"isError":false,"costUsd":{cost}}}"#)),
+                    ] {
+                        c.execute("INSERT INTO ai_events (turn_id, seq, event_type, payload_json, created_at) VALUES (?1, ?2, ?3, ?4, '')", params![id, seq, kind, body])?;
+                    }
+                }
+            }
+            Ok(())
+        })
+        .unwrap();
+        db.migrate(MIGRATIONS).unwrap();
+        let read = |sql: &str| -> Vec<i64> {
+            db.sync(|c| Ok(c.prepare(sql)?.query_map([], |r| r.get::<_, f64>(0))?.map(|v| (v.unwrap() * 100.0).round() as i64).collect())).unwrap()
+        };
+        assert_eq!(read("SELECT cost_usd FROM ai_turns ORDER BY id"), [15, 1, 2, 15, 2, 3]);
+        assert_eq!(read("SELECT json_extract(payload_json,'$.costUsd') FROM ai_events WHERE event_type='turn.complete' ORDER BY turn_id"), [15, 1, 2, 15, 2, 3]);
+        assert_eq!(read("SELECT json_extract(payload_json,'$.sessionCostUsd') FROM ai_events WHERE turn_id='s1-2' AND seq=1"), [18]);
+    }
+
     fn new_session() -> NewSession {
         NewSession {
             workspace_id: "w".into(),
@@ -785,6 +906,14 @@ mod tests {
         let usage = st.usage_summary().await.unwrap();
         assert_eq!(usage["totalTurns"], 1);
         assert_eq!(usage["totalInputTokens"], 5);
+        assert_eq!(usage["byWorkspace"][0]["key"], "C:/w");
+        assert_eq!(usage["byModel"][0]["inputTokens"], 5);
+
+        // "Hello" was streamed as two deltas; the prompt is "hi".
+        let hits = st.search_history("HÉLLO", 10).await.unwrap();
+        assert_eq!((hits[0]["role"].as_str(), hits[0]["snippet"].as_str()), (Some("assistant"), Some("Hello")));
+        assert_eq!(st.search_history("hi", 10).await.unwrap()[0]["role"], "user");
+        assert!(st.search_history("  ", 10).await.unwrap().is_empty());
 
         st.delete_session(&s.id).await.unwrap();
         let left: i64 = st.db.run(|c| Ok(c.query_row("SELECT COUNT(*) FROM ai_events", [], |r| r.get(0))?)).await.unwrap();

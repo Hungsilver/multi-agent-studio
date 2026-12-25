@@ -380,6 +380,24 @@ pub struct PrepareMergeOpts {
 pub async fn prepare_and_merge(repo: &str, wt_path: &str, wt_branch: &str, o: PrepareMergeOpts) -> Result<MergeWorktreeResult> {
     let root = repo_root(repo).await.ok_or_else(|| AppError::new("NOT_A_REPO", "Không tìm thấy repository gốc"))?;
     let target = ck(&root, &["rev-parse", "--abbrev-ref", "HEAD"]).await?.trim().to_string();
+    // Committing "main" now would record the conflict markers of an unfinished merge.
+    let op = active_op(&root).await;
+    if op != "none" {
+        let same = op == "merge" && ck(&root, &["rev-parse", "MERGE_HEAD"]).await?.trim() == ck(&root, &["rev-parse", wt_branch]).await?.trim();
+        let conflicts = collect_conflicts(&root).await;
+        if !same || conflicts.is_empty() {
+            fail!("OP_IN_PROGRESS", "Repo đang có {op} dở dang. Hãy hoàn tất hoặc hủy ở màn Git trước khi gộp.");
+        }
+        return Ok(MergeWorktreeResult {
+            status: "conflict",
+            message: format!("Còn {} file xung đột khi merge {wt_branch} → {target}", conflicts.len()),
+            repo_root: root.to_string_lossy().into(),
+            source_branch: wt_branch.into(),
+            target_branch: target,
+            conflicts,
+            dirty_files: None,
+        });
+    }
     let wt = Path::new(wt_path);
     if o.auto_commit_worktree != Some(false) && !wt_path.is_empty() && wt.exists()
         && !ck(wt, &["status", "--porcelain"]).await?.trim().is_empty() {
@@ -486,6 +504,27 @@ mod tests {
         assert!(v[0].is_main && !v[1].is_main);
         assert_eq!(v[1].branch, "ai/x");
         assert!(v[1].locked);
+    }
+
+    #[tokio::test]
+    async fn unfinished_merge_is_never_auto_committed() {
+        let (_d, root) = temp_repo().await;
+        let dir = s(&root);
+        write(&root, "a.txt", "base\n");
+        ck(&root, &["add", "-A"]).await.unwrap();
+        ck(&root, &["commit", "-qm", "base"]).await.unwrap();
+        let one = create_isolated(&dir, Some("one")).await.unwrap();
+        let two = create_isolated(&dir, Some("two")).await.unwrap();
+        write(Path::new(&one.worktree_path), "a.txt", "one\n");
+        write(&root, "a.txt", "main\n");
+        ck(&root, &["commit", "-qam", "main"]).await.unwrap();
+        let force = || PrepareMergeOpts { auto_commit_main: Some(true), ..Default::default() };
+        assert_eq!(prepare_and_merge(&dir, &one.worktree_path, &one.branch, force()).await.unwrap().status, "conflict");
+        let head = ck(&root, &["rev-parse", "HEAD"]).await.unwrap();
+        // Same branch: back to the conflict dialog. Another branch: refused.
+        assert_eq!(prepare_and_merge(&dir, &one.worktree_path, &one.branch, force()).await.unwrap().status, "conflict");
+        assert_eq!(prepare_and_merge(&dir, &two.worktree_path, &two.branch, force()).await.unwrap_err().code, "OP_IN_PROGRESS");
+        assert_eq!(ck(&root, &["rev-parse", "HEAD"]).await.unwrap(), head);
     }
 
     #[tokio::test]

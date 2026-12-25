@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import { PROVIDERS } from '@shared/constants/providers'
 import type { AiTurn, ProviderId, QuestionItem, ToolCategory } from '@shared/types/ai'
+import { turnPlainText } from '@shared/utils/turn-state'
 import appAvatar from '../../assets/app-avatar.png'
 import { useAiStore } from '../../stores/useAiStore'
 import { useGitStore } from '../../stores/useGitStore'
@@ -164,14 +165,6 @@ function buildTurnBlocks(turn: AiTurn): RenderBlock[] {
   return blocks
 }
 
-function getTurnPlainText(turn: AiTurn): string {
-  return turn.events
-    .filter((ev) => ev.event.type === 'text.delta')
-    .map((ev) => (ev.event.type === 'text.delta' ? ev.event.text : ''))
-    .join('')
-    .trim()
-}
-
 function RunningElapsedLabel({ startIso, providerName }: { startIso: string; providerName: string }): React.JSX.Element {
   const [sec, setSec] = useState(0)
   useEffect(() => {
@@ -267,6 +260,22 @@ export function ChatTimeline({ sessionId, compact = false, onFocusPane }: ChatTi
     stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 96
   }
 
+  // Mở từ kết quả tìm kiếm: dựng đủ lượt cũ rồi cuộn tới đúng lượt đó
+  const revealTurn = useAiStore((s) => s.revealTurn)
+  const revealIdx = revealTurn && revealTurn.sessionId === session?.id ? turns.findIndex((t) => t.id === revealTurn.turnId) : -1
+  useEffect(() => {
+    if (revealIdx < 0) return
+    stickToBottomRef.current = false
+    setShownTurns((n) => Math.max(n, turns.length - revealIdx))
+    // Lượt ngoài màn hình có chiều cao ước lượng nên cuộn lại một lần sau khi đã dựng thật
+    const timers = [60, 260].map((ms) =>
+      setTimeout(() => scrollRef.current?.querySelector(`[data-turn-id="${turns[revealIdx]?.id}"]`)?.scrollIntoView({ block: 'start' }), ms)
+    )
+    const done = setTimeout(() => useAiStore.setState({ revealTurn: null }), 1800)
+    return () => [...timers, done].forEach(clearTimeout)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revealIdx, session?.id])
+
   // Tự cuộn xuống khi có nội dung mới — nhưng không giật lại nếu người dùng đã cuộn lên đọc phần trên
   useEffect(() => {
     if (stickToBottomRef.current) bottomRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' })
@@ -310,7 +319,7 @@ export function ChatTimeline({ sessionId, compact = false, onFocusPane }: ChatTi
   }
 
   const handleCopyReply = (turn: AiTurn): void => {
-    const txt = getTurnPlainText(turn)
+    const txt = turnPlainText(turn)
     if (!txt) return
     void navigator.clipboard.writeText(txt)
     setCopiedTurnId(turn.id)
@@ -383,19 +392,20 @@ export function ChatTimeline({ sessionId, compact = false, onFocusPane }: ChatTi
 
         {renderedTurns.slice(hiddenTurns).map(({ turn, blocks }, idx, shown) => {
           const provMeta = PROVIDERS[turn.provider]
-          const hasText = Boolean(getTurnPlainText(turn))
+          const hasText = Boolean(turnPlainText(turn))
           const isTurnComplete = blocks.some((b) => b.kind === 'complete')
           const isTurnRunning = turn.status === 'running' && session.status === 'running' && !isTurnComplete
           const isLatestTurn = idx === shown.length - 1
           const hasPlanOrQuestion = blocks.some((b) => b.kind === 'plan' || b.kind === 'question')
           const inferredQuestions =
             isLatestTurn && isTurnComplete && !isTurnRunning && !hasPlanOrQuestion
-              ? parseQuestionsFromMarkdown(getTurnPlainText(turn))
+              ? parseQuestionsFromMarkdown(turnPlainText(turn))
               : []
           return (
             <div
               key={turn.id}
-              className="space-y-3 group/turn"
+              data-turn-id={turn.id}
+              className={`space-y-3 group/turn ${revealTurn?.turnId === turn.id ? 'turn-reveal' : ''}`}
               // Lượt ngoài màn hình được bỏ qua khi layout/paint; lượt cuối (đang stream) luôn dựng đầy đủ
               style={idx < shown.length - 1 ? { contentVisibility: 'auto', containIntrinsicSize: 'auto 320px' } : undefined}
             >

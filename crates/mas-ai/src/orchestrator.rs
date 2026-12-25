@@ -528,14 +528,16 @@ impl Orchestrator {
             let mut st = StreamState::default();
             let mut text = String::new();
             let mut active_psid = target_psid;
+            let mut cost_base = conversation_cost(&turns, active_psid.as_deref());
             // (duration_ms, input_tokens, output_tokens, cost_usd, is_error) from the turn's result event.
             #[allow(clippy::type_complexity)]
             let mut meta: Option<(u64, Option<u64>, Option<u64>, Option<f64>, bool)> = None;
             let mut lines = BufReader::new(stdout).lines();
             while let Ok(Some(line)) = lines.next_line().await {
-                for ev in ad.parse_line(&line, &mut st) {
-                    match &ev {
+                for mut ev in ad.parse_line(&line, &mut st) {
+                    match &mut ev {
                         AgentEvent::SessionInit { provider_session_id, .. } => {
+                            cost_base = conversation_cost(&turns, Some(provider_session_id));
                             active_psid = Some(provider_session_id.clone());
                             let _ = me
                                 .store
@@ -545,6 +547,8 @@ impl Orchestrator {
                         }
                         AgentEvent::TextDelta { text: t } => text.push_str(t),
                         AgentEvent::TurnComplete { duration_ms, input_tokens, output_tokens, cost_usd, is_error, .. } => {
+                            // A smaller total means the CLI started counting again.
+                            *cost_usd = cost_usd.map(|c| if c >= cost_base { c - cost_base } else { c });
                             meta = Some((*duration_ms, *input_tokens, *output_tokens, *cost_usd, *is_error));
                         }
                         _ => {}
@@ -555,7 +559,9 @@ impl Orchestrator {
             let code = child.wait().await.ok().and_then(|s| s.code()).unwrap_or(-1);
             let stderr_text = stderr_task.await.unwrap_or_default();
             let was_stopped = stopped.load(Ordering::SeqCst);
-            if mode == "plan" && !was_stopped && text.trim().chars().count() > 80 {
+            // A short answer in plan mode is an answer, not a plan to approve.
+            let is_plan = p.plan_executor_hint.is_some() || text.lines().filter(|l| !l.trim().is_empty()).count() >= 3;
+            if mode == "plan" && !was_stopped && is_plan && text.trim().chars().count() > 80 {
                 me.emit(
                     &sid,
                     &tid,
@@ -645,9 +651,63 @@ impl Orchestrator {
     }
 }
 
+/// Claude reports the total of the resumed conversation, not of the turn: this is what earlier turns already used.
+fn conversation_cost(turns: &[crate::model::Turn], psid: Option<&str>) -> f64 {
+    let Some(psid) = psid else { return 0.0 };
+    turns
+        .iter()
+        .rev()
+        .filter(|t| t.events.iter().any(|e| matches!(&e.event, AgentEvent::SessionInit { provider_session_id, .. } if provider_session_id == psid)))
+        .flat_map(|t| t.events.iter().rev())
+        .find_map(|e| match &e.event {
+            AgentEvent::TurnComplete { cost_usd, session_cost_usd, .. } => session_cost_usd.or(*cost_usd),
+            _ => None,
+        })
+        .unwrap_or(0.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn conversation_cost_uses_the_last_total_of_the_same_conversation() {
+        let turn = |psid: &str, events: Vec<AgentEvent>| crate::model::Turn {
+            id: "t".into(),
+            session_id: "s".into(),
+            turn_index: 1,
+            provider: ProviderId::Claude,
+            model: String::new(),
+            user_prompt: String::new(),
+            attachments: vec![],
+            pre_tree_hash: None,
+            post_tree_hash: None,
+            untracked_backup_id: None,
+            status: "completed".into(),
+            duration_ms: None,
+            input_tokens: None,
+            output_tokens: None,
+            cost_usd: None,
+            events: std::iter::once(AgentEvent::init(psid))
+                .chain(events)
+                .map(|event| crate::model::StoredEvent { id: 1, turn_id: "t".into(), seq: 1, event, created_at: String::new() })
+                .collect(),
+            created_at: String::new(),
+        };
+        let done = |cost: f64, total: Option<f64>| {
+            let mut v = json!({ "type": "turn.complete", "durationMs": 1, "isError": false, "costUsd": cost });
+            if let Some(t) = total {
+                v["sessionCostUsd"] = json!(t);
+            }
+            serde_json::from_value::<AgentEvent>(v).unwrap()
+        };
+        // The stopped turn reports no cost; the next one looks past it.
+        let turns = [turn("a", vec![done(0.15, Some(0.15))]), turn("a", vec![done(0.01, Some(0.16))]), turn("a", vec![]), turn("b", vec![done(9.0, None)])];
+        assert_eq!(conversation_cost(&turns, Some("a")), 0.16);
+        assert_eq!(conversation_cost(&turns, Some("b")), 9.0);
+        assert_eq!(conversation_cost(&turns, Some("new")), 0.0);
+        assert_eq!(conversation_cost(&turns, None), 0.0);
+    }
 
     fn session(worktree: Option<&str>) -> Session {
         Session {

@@ -124,7 +124,7 @@ pub fn count_incoming(z: &str) -> IncomingChanges {
     c
 }
 
-fn parse_numstat(out: &str) -> HashMap<String, (u32, u32)> {
+pub(crate) fn parse_numstat(out: &str) -> HashMap<String, (u32, u32)> {
     lines(out)
         .filter_map(|l| {
             let m = NUMSTAT.captures(l)?;
@@ -238,7 +238,7 @@ pub async fn turn_changed_files(dir: &str, pre: &str, post: Option<&str>) -> Vec
     changed_between(dir, pre, post)
         .await
         .into_iter()
-        .map(|c| FileChange { path: c.path, old_path: None, code: c.code, staged: false, additions: None, deletions: None })
+        .map(|c| FileChange { path: c.path, old_path: None, code: c.code, staged: false, additions: Some(c.additions), deletions: Some(c.deletions) })
         .collect()
 }
 

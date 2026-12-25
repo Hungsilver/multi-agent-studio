@@ -32,6 +32,7 @@ export function MonacoDiffView({
       readOnly: true,
       automaticLayout: true,
       renderSideBySide: sideBySide,
+      diffWordWrap: sideBySide ? 'off' : 'on',
       minimap: { enabled: false },
       fontSize,
       scrollBeyondLastLine: false
@@ -60,7 +61,7 @@ export function MonacoDiffView({
   }, [theme])
 
   useEffect(() => {
-    editorRef.current?.updateOptions({ renderSideBySide: sideBySide, fontSize })
+    editorRef.current?.updateOptions({ renderSideBySide: sideBySide, diffWordWrap: sideBySide ? 'off' : 'on', fontSize })
   }, [sideBySide, fontSize])
 
   useEffect(() => {

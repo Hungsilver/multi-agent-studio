@@ -15,6 +15,8 @@ import {
 } from 'lucide-react'
 import { PROVIDERS } from '@shared/constants/providers'
 import type { AiSession, ProviderId } from '@shared/types/ai'
+import { fold } from '@shared/utils/fold'
+import { askConfirm } from '../../lib/confirm'
 import { useAiStore } from '../../stores/useAiStore'
 import { useSettingsStore } from '../../stores/useSettingsStore'
 import { useWorkspaceTabsStore } from '../../stores/useWorkspaceTabsStore'
@@ -81,14 +83,14 @@ export function SessionSidebar(): React.JSX.Element {
   const pinnedCount = useMemo(() => sessions.filter((s) => s.pinned).length, [sessions])
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase()
+    const q = fold(search.trim())
     return [...sessions].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).filter((s) => {
       if (filter === 'running' && s.status !== 'running') return false
       if (filter === 'pinned' && !s.pinned) return false
       if (!q) return true
       return (
-        s.title.toLowerCase().includes(q) ||
-        s.workspacePath.toLowerCase().includes(q) ||
+        fold(s.title).includes(q) ||
+        fold(s.workspacePath).includes(q) ||
         PROVIDERS[s.provider].name.toLowerCase().includes(q) ||
         (s.worktreeBranch ?? '').toLowerCase().includes(q)
       )
@@ -354,7 +356,9 @@ export function SessionSidebar(): React.JSX.Element {
                   showToast('Hãy dừng phiên trước khi xóa', 'err')
                   return
                 }
-                void deleteSession(sess.id)
+                void askConfirm(`Xóa phiên "${displayTitle}" và toàn bộ hội thoại?`, { danger: true, confirmLabel: 'Xóa' }).then((ok) => {
+                  if (ok) return deleteSession(sess.id)
+                })
               },
               true
             )}

@@ -3,7 +3,7 @@ import { ACCENTS, THEMES } from '@shared/constants/themes'
 import type { CliStatus, OrchestratorConfig, ProviderId, ProviderQuotaStatus } from '@shared/types/ai'
 import type { AppSettings, WorkspaceRecord } from '@shared/types/workspace'
 
-export type ActiveNavTab = 'ai' | 'apps' | 'git' | 'database' | 'governance' | 'usage' | 'settings'
+export type ActiveNavTab = 'ai' | 'compare' | 'apps' | 'git' | 'database' | 'governance' | 'usage' | 'health' | 'settings'
 
 interface SettingsState {
   settings: AppSettings
@@ -15,6 +15,7 @@ interface SettingsState {
   orchestratorConfig: OrchestratorConfig
   activeTab: ActiveNavTab
   commandPaletteOpen: boolean
+  shortcutsOpen: boolean
   toastMessage: { text: string; kind: 'info' | 'ok' | 'err' } | null
   loaded: boolean
 
@@ -109,6 +110,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   orchestratorConfig: loadOrchestratorConfig(),
   activeTab: 'ai',
   commandPaletteOpen: false,
+  shortcutsOpen: false,
   toastMessage: null,
   loaded: false,
 

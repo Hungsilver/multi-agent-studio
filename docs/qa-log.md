@@ -96,6 +96,39 @@ Nguyên nhân tìm được:
 
 Test tự động `live_multiple_connections_switch_and_cancel` chạy trên server thật khi có biến `MAS_TEST_PG=host:port:user`.
 
+## 25/12/2026: So sánh AI, hàng đợi, tìm mọi nơi, xuất dữ liệu
+
+Bấm thử trên giao diện dev với Claude Code, Codex và AGY thật, repo mẫu và Postgres tạm.
+
+| Kịch bản | Kết quả |
+|---|---|
+| So sánh Claude và Codex cùng sửa code → xem diff → chọn bản Codex khi nhánh chính còn thay đổi chưa commit → dọn worktree | Đạt, Git chỉ còn code của Codex |
+| So sánh 3 AI kiểu chỉ trả lời, giao diện sáng, cửa sổ 1024×700 | Đạt |
+| Dừng tất cả giữa chừng rồi xóa lần so sánh | Đạt, không sót worktree hay nhánh |
+| Xếp 2 yêu cầu khi Claude đang chạy | Đạt, gửi đúng thứ tự |
+| Dừng khi còn yêu cầu trong hàng đợi | Đạt, giữ lại chờ người dùng |
+| `Ctrl+K` tìm không dấu → nhảy tới đúng lượt chat, đúng dòng file | Đạt |
+| Xuất phiên ra Markdown, kết quả SQL ra CSV (dấu tiếng Việt, dấu phẩy, ngoặc kép, NULL) | Đạt |
+| Gộp có xung đột: thu gọn, mở lại, hủy, chọn lại, giữ bản của AI, hoàn tất | Đạt |
+| Đóng mở lại khi còn yêu cầu trong hàng đợi | Đạt, còn nguyên và không tự gửi |
+| Cửa sổ Tauri thật (dữ liệu riêng): chat, hàng đợi, màn So sánh, hộp thoại lưu của Windows (lưu vào thư mục có dấu, hủy) | Đạt |
+
+Lỗi tìm thấy và đã sửa: chi phí Claude bị cộng dồn khi nối phiên (CLI trả tổng cả hội thoại), câu SQL lấy từ lịch sử chạy chung với câu cũ, câu trả lời ngắn ở chế độ Plan bị coi là kế hoạch, gộp worktree khi repo đang merge dở có thể commit cả dấu xung đột, hộp thoại lưu/mở file không gắn với cửa sổ chính nên có thể bị che hoặc mở chồng.
+
+## 25/12/2026: Sức khỏe máy tính
+
+| Kịch bản | Kết quả |
+|---|---|
+| Đọc số liệu máy thật (CPU, RAM, mạng, ổ đĩa, Defender, tường lửa, nhiệt độ, pin) | Đạt |
+| 10 vấn đề giả lập cùng lúc, giao diện sáng, cửa sổ rộng 820 | Đạt, nặng nhất lên đầu, thanh bên có chấm báo |
+| Kết thúc một ứng dụng tự tạo chiếm 2 GB: hủy, rồi xác nhận | Đạt |
+| Tắt rồi bật lại một mục khởi động tự tạo | Đạt, ghi đúng định dạng của Task Manager |
+| Dọn file tạm trên thư mục Temp giả: file cũ, file mới, file đang bị khóa | Đạt: chỉ xóa file cũ, bỏ qua file bị khóa. Chưa chạy trên Temp, bộ đệm hay Thùng rác thật |
+| Xem thứ chiếm chỗ trên ổ C và D, vào thư mục con, quay lại, đóng | Đạt, ổ C (214 GB) khoảng 5 giây |
+| Trỏ chuột vào danh sách ứng dụng khi số liệu đang đổi | Đạt, dòng không nhảy |
+
+Lỗi tìm thấy và đã sửa: `Ctrl+K` rồi phím mũi tên làm trắng app trên Chrome/WebView2 159 (`scrollIntoView` trả về Promise trong effect), ổ Google Drive lặp số của ổ C, `TMP` trỏ nhầm thư mục có thể làm dọn nhầm.
+
 ## Chưa kiểm thử được
 - Cửa sổ native: chưa được cấp quyền điều khiển cửa sổ app. Hai tab Database và Skills sau bản sửa `freezePrototype` mới chỉ được người viết commit đó kiểm.
 - Orchestrator 3 pha, Codex (chưa cài trên máy), IIS (cần quyền admin), DevTunnel.

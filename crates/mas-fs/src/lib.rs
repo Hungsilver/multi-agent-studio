@@ -172,14 +172,8 @@ pub fn write_file(root: &str, rel: &str, content: &str) -> Result<WriteResult> {
     Ok(WriteResult { rel_path: to_rel(&root, &target), size, updated_at: mas_core::now_iso() })
 }
 
-/// Fuzzy file search: basename hits first, then by match position and path length.
-pub fn search(dir: &str, query: &str, limit: usize) -> Vec<String> {
-    let root = Path::new(dir);
-    if dir.is_empty() || !root.is_dir() {
-        return vec![];
-    }
-    let mut files: Vec<String> = Vec::new();
-    let walker = ignore::WalkBuilder::new(root)
+fn walk(root: &Path) -> ignore::Walk {
+    ignore::WalkBuilder::new(root)
         .hidden(false)
         .git_ignore(true)
         .git_exclude(true)
@@ -188,8 +182,17 @@ pub fn search(dir: &str, query: &str, limit: usize) -> Vec<String> {
             let n = e.file_name().to_string_lossy();
             !(e.file_type().map(|t| t.is_dir()).unwrap_or(false) && SEARCH_SKIP_DIRS.contains(&n.as_ref()))
         })
-        .build();
-    for entry in walker.flatten() {
+        .build()
+}
+
+/// Fuzzy file search: basename hits first, then by match position and path length.
+pub fn search(dir: &str, query: &str, limit: usize) -> Vec<String> {
+    let root = Path::new(dir);
+    if dir.is_empty() || !root.is_dir() {
+        return vec![];
+    }
+    let mut files: Vec<String> = Vec::new();
+    for entry in walk(root).flatten() {
         if entry.file_type().map(|t| t.is_file()).unwrap_or(false) {
             files.push(to_rel(root, entry.path()));
             if files.len() >= 50_000 {
@@ -198,6 +201,49 @@ pub fn search(dir: &str, query: &str, limit: usize) -> Vec<String> {
         }
     }
     rank(files, query, limit)
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TextHit {
+    pub rel_path: String,
+    pub line: usize,
+    pub text: String,
+}
+
+/// Search inside text files, ignoring case and Vietnamese diacritics.
+/// shortcut: scans the tree on every call and gives up after 3 s; add an index if big repos need complete results.
+pub fn search_text(dir: &str, query: &str, limit: usize) -> Vec<TextHit> {
+    const PER_FILE: usize = 5;
+    let root = Path::new(dir);
+    let needle = mas_core::text::fold(query.trim());
+    let mut hits = Vec::new();
+    if dir.is_empty() || needle.is_empty() || !root.is_dir() {
+        return hits;
+    }
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    for entry in walk(root).flatten() {
+        if hits.len() >= limit || std::time::Instant::now() > deadline {
+            break;
+        }
+        let is_text_size = entry.metadata().map(|m| m.is_file() && m.len() <= MAX_READ_BYTES).unwrap_or(false);
+        if !is_text_size {
+            continue;
+        }
+        let Ok(bytes) = std::fs::read(entry.path()) else { continue };
+        if mas_core::text::looks_binary(&bytes) {
+            continue;
+        }
+        let content = mas_core::text::decode_utf8(&bytes);
+        let found = content
+            .lines()
+            .enumerate()
+            .filter_map(|(i, l)| mas_core::text::snippet(l, &needle, 160).map(|text| (i + 1, text)))
+            .take(PER_FILE);
+        hits.extend(found.map(|(line, text)| TextHit { rel_path: to_rel(root, entry.path()), line, text }));
+    }
+    hits.truncate(limit);
+    hits
 }
 
 pub fn rank(files: Vec<String>, query: &str, limit: usize) -> Vec<String> {
@@ -288,6 +334,18 @@ impl Module for FsModule {
             let (dir, q): (String, String) = (a.get(0)?, a.or(1, String::new())?);
             blocking(move || Ok(search(&dir, &q, 30))).await
         });
+        route!(r, self, "searchFileContents", |_s, a| {
+            let (dir, q): (String, String) = (a.get(0)?, a.get(1)?);
+            blocking(move || Ok(search_text(&dir, &q, 40))).await
+        });
+        route!(r, self, "saveTextFile", |s, a| {
+            let (title, name, content): (String, String, String) = (a.get(0)?, a.get(1)?, a.get(2)?);
+            let ext = Path::new(&name).extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_else(|| "txt".into());
+            let Some(d) = s.ctx.get::<dyn mas_core::contracts::Dialogs>() else { return Ok(None) };
+            let Some(path) = d.save_file(&title, &name, &ext).await else { return Ok(None) };
+            tokio::fs::write(&path, content).await?;
+            Ok(Some(path.to_string_lossy().to_string()))
+        });
         route!(r, self, "saveClipboardImage", |s, a| {
             let (sid, url): (String, String) = (a.get(0)?, a.get(1)?);
             let dir = s.ctx.paths.data_dir.clone();
@@ -355,6 +413,19 @@ mod tests {
         assert!(!all.iter().any(|f| f.contains("node_modules")));
         let r = rank(vec!["src/app/x.ts".into(), "lib/app.ts".into()], "app", 10);
         assert_eq!(r[0], "lib/app.ts");
+    }
+
+    #[test]
+    fn text_search_finds_lines_and_skips_ignored() {
+        let d = tree();
+        let r = d.path();
+        std::fs::write(r.join("src/vi.ts"), "const a = 1\r\n// Sửa lỗi đăng nhập\r\n").unwrap();
+        std::fs::write(r.join("node_modules/x/i.js"), "dang nhap").unwrap();
+        std::fs::write(r.join("bin.dat"), b"dang nhap\0").unwrap();
+        let root = r.to_string_lossy().to_string();
+        let hits = search_text(&root, "Dang Nhap", 10);
+        assert_eq!(hits, vec![TextHit { rel_path: "src/vi.ts".into(), line: 2, text: "// Sửa lỗi đăng nhập".into() }]);
+        assert!(search_text(&root, "  ", 10).is_empty());
     }
 
     #[test]

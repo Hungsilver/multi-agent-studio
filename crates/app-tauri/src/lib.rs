@@ -78,20 +78,30 @@ impl PushSink for Notifier {
 }
 
 struct TauriDialogs(AppHandle);
+impl TauriDialogs {
+    /// Owned by the main window: never hidden behind it, and the window waits for the answer.
+    fn file(&self) -> tauri_plugin_dialog::FileDialogBuilder<tauri::Wry> {
+        let d = self.0.dialog().file();
+        match self.0.get_webview_window("main") {
+            Some(w) => d.set_parent(&w),
+            None => d,
+        }
+    }
+}
 
 #[mas_core::async_trait]
 impl mas_core::contracts::Dialogs for TauriDialogs {
     async fn save_file(&self, title: &str, default_name: &str, ext: &str) -> Option<std::path::PathBuf> {
-        let (a, t, d, e) = (self.0.clone(), title.to_string(), default_name.to_string(), ext.to_string());
-        tokio::task::spawn_blocking(move || a.dialog().file().set_title(t).set_file_name(d).add_filter(e.to_uppercase(), &[e.as_str()]).blocking_save_file())
+        let (f, t, d, e) = (self.file(), title.to_string(), default_name.to_string(), ext.to_string());
+        tokio::task::spawn_blocking(move || f.set_title(t).set_file_name(d).add_filter(e.to_uppercase(), &[e.as_str()]).blocking_save_file())
             .await
             .ok()
             .flatten()
             .and_then(|p| p.into_path().ok())
     }
     async fn open_file(&self, title: &str, ext: &str) -> Option<std::path::PathBuf> {
-        let (a, t, e) = (self.0.clone(), title.to_string(), ext.to_string());
-        tokio::task::spawn_blocking(move || a.dialog().file().set_title(t).add_filter(e.to_uppercase(), &[e.as_str()]).blocking_pick_file())
+        let (f, t, e) = (self.file(), title.to_string(), ext.to_string());
+        tokio::task::spawn_blocking(move || f.set_title(t).add_filter(e.to_uppercase(), &[e.as_str()]).blocking_pick_file())
             .await
             .ok()
             .flatten()
