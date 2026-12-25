@@ -15,6 +15,8 @@ import { useWorkspaceTabsStore, type WorkspaceTab } from './stores/useWorkspaceT
 
 // Workspaces load on first use: keeps Monaco, xterm, Shiki and friends out of the startup bundle.
 const loaders = {
+  health: () => import('./components/health/HealthDashboard'),
+  compare: () => import('./components/compare/CompareWorkspace'),
   usage: () => import('./components/analytics/UsageDashboard'),
   apps: () => import('./components/apps/AppsWorkspace'),
   database: () => import('./components/database/DatabaseWorkspace'),
@@ -24,6 +26,8 @@ const loaders = {
   preview: () => import('./components/inspector/LiveWebPreviewPanel'),
   settings: () => import('./components/settings/SettingsView')
 }
+const CompareWorkspace = lazy(() => loaders.compare().then((m) => ({ default: m.CompareWorkspace })))
+const HealthDashboard = lazy(() => loaders.health().then((m) => ({ default: m.HealthDashboard })))
 const UsageDashboard = lazy(() => loaders.usage().then((m) => ({ default: m.UsageDashboard })))
 const AppsWorkspace = lazy(() => loaders.apps().then((m) => ({ default: m.AppsWorkspace })))
 const DatabaseWorkspace = lazy(() => loaders.database().then((m) => ({ default: m.DatabaseWorkspace })))
@@ -440,11 +444,13 @@ export function App(): React.JSX.Element {
             </div>
           </div>
         )}
+        {activeTab === 'compare' && <CompareWorkspace />}
         {activeTab === 'apps' && <AppsWorkspace />}
         {activeTab === 'git' && <GitWorkspace />}
         {databaseOpened && <DatabaseWorkspace visible={activeTab === 'database'} />}
         {activeTab === 'governance' && <GovernanceStudio />}
         {activeTab === 'usage' && <UsageDashboard />}
+        {activeTab === 'health' && <HealthDashboard />}
         {activeTab === 'settings' && <SettingsView />}
         </Suspense>
         </AppErrorBoundary>

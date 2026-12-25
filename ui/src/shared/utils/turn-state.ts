@@ -1,5 +1,19 @@
 import type { AiTurn, NormalizedAgentEvent } from '../types/ai'
 
+/** The reply text of a turn, without tool calls or thinking. */
+export function turnPlainText(turn: AiTurn): string {
+  let text = ''
+  let afterTool = false
+  for (const { event } of turn.events) {
+    if (event.type === 'tool.start') afterTool = true
+    if (event.type !== 'text.delta') continue
+    // Text on either side of a tool call is separate messages, not one sentence
+    text += afterTool && text ? `\n\n${event.text}` : event.text
+    afterTool = false
+  }
+  return text.trim()
+}
+
 export function applyStreamEventToTurns(
   turns: AiTurn[],
   turnId: string,

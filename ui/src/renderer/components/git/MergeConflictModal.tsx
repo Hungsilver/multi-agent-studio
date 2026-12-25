@@ -44,6 +44,7 @@ interface MergeConflictModalProps {
   onRetryAutoCommitMain: () => Promise<void>
   onAskAiMerge?: (prompt: string) => Promise<void>
   onMergedDone: (opts: { removeWorktree: boolean }) => Promise<void>
+  cleanupLabel?: string
 }
 
 function opDisplayName(op?: RepoOperationState['state']): string {
@@ -64,7 +65,8 @@ export function MergeConflictModal({
   onUpdateResult,
   onRetryAutoCommitMain,
   onAskAiMerge,
-  onMergedDone
+  onMergedDone,
+  cleanupLabel = 'Dọn worktree và đóng khung phụ'
 }: MergeConflictModalProps): React.JSX.Element {
   const showToast = useSettingsStore((s) => s.showToast)
   const gitAiConfig = useGitStore((s) => s.gitAiConfig)
@@ -370,7 +372,7 @@ export function MergeConflictModal({
           {worktreePath && (
             <label className="flex items-center gap-2 cursor-pointer" style={{ color: 'var(--muted)' }}>
               <input type="checkbox" checked={removeAfter} onChange={(e) => setRemoveAfter(e.target.checked)} />
-              <span>Dọn Worktree &amp; đóng khung phụ ngay</span>
+              <span>{cleanupLabel}</span>
             </label>
           )}
 
@@ -385,7 +387,7 @@ export function MergeConflictModal({
                 className="px-3 py-1.5 rounded-lg border btn-ghost cursor-pointer"
                 style={{ borderColor: 'var(--border)' }}
               >
-                Giữ lại khung &amp; đóng
+                Giữ lại &amp; đóng
               </button>
             )}
             <button
@@ -1058,7 +1060,7 @@ export function MergeConflictModal({
           {worktreePath ? (
             <label className="flex items-center gap-2 cursor-pointer" style={{ color: 'var(--muted)' }}>
               <input type="checkbox" checked={removeAfter} onChange={(e) => setRemoveAfter(e.target.checked)} />
-              <span>Dọn Worktree &amp; đóng khung phụ sau khi Merge xong</span>
+              <span>{cleanupLabel}</span>
             </label>
           ) : (
             <span className="text-[11px]" style={{ color: 'var(--muted)' }}>

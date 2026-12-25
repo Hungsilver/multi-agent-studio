@@ -166,6 +166,7 @@ impl Adapter for Agy {
                     output_tokens: usage.u("output_tokens"),
                     cache_read_tokens: usage.u("cache_read_tokens"),
                     cost_usd: None,
+                    session_cost_usd: None,
                     is_error,
                     error_hint: res.s("error").map(String::from),
                     permission_denials: (denials > 0).then_some(denials),

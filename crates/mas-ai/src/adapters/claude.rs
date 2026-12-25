@@ -163,6 +163,7 @@ impl Adapter for Claude {
                     output_tokens: usage.u("output_tokens"),
                     cache_read_tokens: (cr > 0).then_some(cr),
                     cost_usd: j.f("total_cost_usd"),
+                    session_cost_usd: j.f("total_cost_usd"),
                     is_error,
                     error_hint: hint.or_else(|| (is_error && !result_text.is_empty()).then(|| result_text.clone())),
                     permission_denials: Some(denials),

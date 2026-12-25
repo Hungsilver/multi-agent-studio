@@ -5,6 +5,7 @@ import {
   Check,
   Code2,
   Columns2,
+  Download,
   FolderOpen,
   GitBranch,
   GitMerge,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react'
 import { PROVIDERS, PROVIDER_LIST } from '@shared/constants/providers'
 import type { ProviderId } from '@shared/types/ai'
+import { exportSession } from '../../lib/export-session'
 import { openInVsCodeWithToast } from '../../lib/os-actions'
 import { useAiStore } from '../../stores/useAiStore'
 import { getDefaultModelForProvider, useSettingsStore } from '../../stores/useSettingsStore'
@@ -559,6 +561,18 @@ export function SessionHeader({
         >
           <FolderOpen className="w-3.5 h-3.5" />
         </button>
+
+        {turns.length > 0 && (
+          <button
+            type="button"
+            onClick={() => void exportSession(session.id)}
+            className="@[520px]:inline-flex hidden p-1.5 rounded-lg border btn-ghost cursor-pointer shrink-0"
+            style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}
+            title="Xuất phiên ra Markdown"
+          >
+            <Download className="w-3.5 h-3.5" />
+          </button>
+        )}
 
         {paneIndex === totalPanes - 1 && (
           <button

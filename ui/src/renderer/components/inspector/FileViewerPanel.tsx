@@ -13,6 +13,7 @@ interface FileViewerPanelProps {
   workspacePath: string
   relPath: string
   fullTab?: boolean
+  reveal?: { line: number }
 }
 
 function getPreviewKind(filePath: string): 'markdown' | 'html' | 'svg' | null {
@@ -23,7 +24,7 @@ function getPreviewKind(filePath: string): 'markdown' | 'html' | 'svg' | null {
   return null
 }
 
-export function FileViewerPanel({ workspacePath, relPath, fullTab = false }: FileViewerPanelProps): React.JSX.Element {
+export function FileViewerPanel({ workspacePath, relPath, fullTab = false, reveal }: FileViewerPanelProps): React.JSX.Element {
   const themeName = useSettingsStore((s) => s.settings.theme)
   const showToast = useSettingsStore((s) => s.showToast)
   const activeSessionId = useAiStore((s) => s.activeSessionId)
@@ -34,7 +35,7 @@ export function FileViewerPanel({ workspacePath, relPath, fullTab = false }: Fil
   const isExternal = workspacePath === '__external__'
   const previewKind = getPreviewKind(relPath)
 
-  const [viewMode, setViewMode] = useState<'preview' | 'code'>(() => (previewKind ? 'preview' : 'code'))
+  const [viewMode, setViewMode] = useState<'preview' | 'code'>(() => (previewKind && !reveal ? 'preview' : 'code'))
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [originalContent, setOriginalContent] = useState('')
@@ -47,8 +48,8 @@ export function FileViewerPanel({ workspacePath, relPath, fullTab = false }: Fil
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
-    setViewMode(previewKind ? 'preview' : 'code')
-  }, [relPath, previewKind])
+    setViewMode(previewKind && !reveal ? 'preview' : 'code')
+  }, [relPath, previewKind, reveal])
 
   const loadFile = useCallback(async () => {
     if (!relPath || (!isExternal && !workspacePath)) return
@@ -274,6 +275,7 @@ export function FileViewerPanel({ workspacePath, relPath, fullTab = false }: Fil
             theme={isDark ? 'vs-dark' : 'light'}
             readOnly={isExternal}
             fontSize={fullTab ? 13 : 12}
+            reveal={reveal}
             onChange={isExternal ? undefined : setContent}
             onSave={isExternal ? undefined : () => void handleSave()}
           />

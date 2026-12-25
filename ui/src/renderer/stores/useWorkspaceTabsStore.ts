@@ -33,6 +33,8 @@ export interface InspectorTabItem {
   artifact?: InspectorArtifactPayload
   previewUrl?: string
   ptyId?: string
+  /** file-viewer: cuộn tới dòng này. Mỗi lần mở là một object mới nên bấm lại vẫn cuộn. */
+  reveal?: { line: number }
 }
 
 export interface TabInspectorLayout {
@@ -534,7 +536,8 @@ export const useWorkspaceTabsStore = create<WorkspaceTabsState>((set, get) => ({
         )
         if (hit) {
           createdOrFocusedId = hit.id
-          return { ...tab, inspector: { ...insp, open: true, activeTabId: hit.id } }
+          const tabs = insp.tabs.map((t) => (t.id === hit.id ? { ...t, reveal: item.reveal } : t))
+          return { ...tab, inspector: { ...insp, open: true, tabs, activeTabId: hit.id } }
         }
       }
       // 3. Artifact dedupe nếu trùng sourceTurnId + title + code

@@ -60,7 +60,7 @@ export function TitleBar(): React.JSX.Element {
         }}
       >
         <Search className="w-3.5 h-3.5" />
-        <span>Tìm nhanh phiên, workspace, lệnh...</span>
+        <span>Tìm phiên, nội dung chat, file, lệnh…</span>
         <kbd
           className="px-1.5 py-0.5 text-[10px] rounded border ml-4"
           style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg)' }}

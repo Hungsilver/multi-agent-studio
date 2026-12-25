@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   BarChart3,
   BookOpen,
@@ -6,31 +6,67 @@ import {
   CheckSquare,
   Columns2,
   Database,
+  Download,
+  FileText,
   FolderGit2,
   FolderTree,
   GitBranch,
   Globe,
   History,
+  Keyboard,
+  MessageSquareText,
   PanelLeft,
   PanelRight,
   Plus,
   Rocket,
+  HeartPulse,
+  Scale,
   Search,
   Settings,
   TerminalSquare
 } from 'lucide-react'
 import { PROVIDERS } from '@shared/constants/providers'
+import type { FileTextHit, HistoryHit } from '@shared/types/ipc'
+import { fold, matchesWords } from '@shared/utils/fold'
+import { exportSession } from '../../lib/export-session'
 import { useAiStore } from '../../stores/useAiStore'
 import { useSettingsStore, type ActiveNavTab } from '../../stores/useSettingsStore'
 import { useTerminalStore } from '../../stores/useTerminalStore'
 import { useWorkspaceTabsStore } from '../../stores/useWorkspaceTabsStore'
 
+type PaletteGroup = 'Lệnh' | 'Phiên' | 'Trong hội thoại' | 'File' | 'Trong nội dung file'
+
 interface PaletteItem {
   id: string
+  group?: PaletteGroup
   label: string
   hint: string
   icon: React.ReactNode
   run: () => void
+}
+
+interface ContentHits {
+  query: string
+  history: HistoryHit[]
+  files: string[]
+  lines: FileTextHit[]
+}
+
+const NO_HITS: ContentHits = { query: '', history: [], files: [], lines: [] }
+
+/** Marks the first match; `fold` keeps positions, so indexes in the folded text apply to the original. */
+function Highlight({ text, query }: { text: string; query: string }): React.JSX.Element {
+  const original = text.normalize('NFC')
+  const needle = fold(query.trim())
+  const at = needle ? fold(original).indexOf(needle) : -1
+  if (at < 0) return <>{text}</>
+  return (
+    <>
+      {original.slice(0, at)}
+      <mark>{original.slice(at, at + needle.length)}</mark>
+      {original.slice(at + needle.length)}
+    </>
+  )
 }
 
 export function CommandPalette(): React.JSX.Element | null {
@@ -53,6 +89,41 @@ export function CommandPalette(): React.JSX.Element | null {
 
   const [query, setQuery] = useState('')
   const [selectedIndex, setSelectedIndex] = useState(0)
+  const [hits, setHits] = useState<ContentHits>(NO_HITS)
+  const [searching, setSearching] = useState(false)
+  const selectedRef = useRef<HTMLButtonElement | null>(null)
+
+  const workDir = activeDetail?.session.worktreePath || activeDetail?.session.workspacePath || workspaces[0]?.path || '.'
+
+  useEffect(() => {
+    const q = query.trim()
+    if (!open || q.length < 2) {
+      setHits(NO_HITS)
+      setSearching(false)
+      return
+    }
+    let stale = false
+    setSearching(true)
+    const timer = setTimeout(() => {
+      const api = window.workspaceApi
+      void Promise.all([
+        api.searchHistory(q).catch(() => []),
+        api.searchWorkspaceFiles(workDir, q).catch(() => []),
+        api.searchFileContents(workDir, q).catch(() => [])
+      ]).then(([history, files, lines]) => {
+        if (stale) return
+        setHits({ query: q, history: history.slice(0, 8), files: files.slice(0, 6), lines: lines.slice(0, 12) })
+        setSearching(false)
+      })
+    }, 200)
+    return () => {
+      stale = true
+      clearTimeout(timer)
+    }
+  }, [open, query, workDir])
+
+  // Chrome mới trả về Promise ở đây: effect mà trả lại nó thì React làm sập cả app
+  useEffect(() => { void selectedRef.current?.scrollIntoView({ block: 'nearest' }) }, [selectedIndex])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -77,11 +148,13 @@ export function CommandPalette(): React.JSX.Element | null {
   const items = useMemo<PaletteItem[]>(() => {
     const navs: Array<{ tab: ActiveNavTab; label: string; icon: React.ReactNode }> = [
       { tab: 'ai', label: 'Chuyển tới AI Coding Studio', icon: <Bot className="w-4 h-4" /> },
+      { tab: 'compare', label: 'Chuyển tới So sánh AI', icon: <Scale className="w-4 h-4" /> },
       { tab: 'apps', label: 'Chuyển tới Ứng dụng (Apps Studio)', icon: <Rocket className="w-4 h-4" /> },
       { tab: 'git', label: 'Chuyển tới Git Workspace', icon: <GitBranch className="w-4 h-4" /> },
       { tab: 'database', label: 'Chuyển tới Database', icon: <Database className="w-4 h-4" /> },
       { tab: 'governance', label: 'Chuyển tới Skills & AGENTS.md Studio', icon: <BookOpen className="w-4 h-4" /> },
       { tab: 'usage', label: 'Chuyển tới Thống kê Token & Chi phí', icon: <BarChart3 className="w-4 h-4" /> },
+      { tab: 'health', label: 'Chuyển tới Sức khỏe máy tính', icon: <HeartPulse className="w-4 h-4" /> },
       { tab: 'settings', label: 'Chuyển tới Cài đặt & Chẩn đoán CLI', icon: <Settings className="w-4 h-4" /> }
     ]
 
@@ -111,8 +184,29 @@ export function CommandPalette(): React.JSX.Element | null {
       })
     }
 
-    const workDir = activeDetail?.session.worktreePath || activeDetail?.session.workspacePath || workspaces[0]?.path || '.'
+    if (activeDetail && activeDetail.turns.length > 0) {
+      list.push({
+        id: 'act-export',
+        label: 'Xuất phiên đang mở ra Markdown',
+        hint: activeDetail.session.title,
+        icon: <Download className="w-4 h-4" />,
+        run: () => {
+          setOpen(false)
+          void exportSession(activeDetail.session.id)
+        }
+      })
+    }
     list.push(
+      {
+        id: 'act-shortcuts',
+        label: 'Xem phím tắt',
+        hint: 'Ctrl+/',
+        icon: <Keyboard className="w-4 h-4" />,
+        run: () => {
+          setOpen(false)
+          useSettingsStore.setState({ shortcutsOpen: true })
+        }
+      },
       {
         id: 'act-new-term-tab',
         label: 'Mở tab Terminal độc lập',
@@ -241,8 +335,9 @@ export function CommandPalette(): React.JSX.Element | null {
     for (const s of sessions) {
       list.push({
         id: `sess-${s.id}`,
+        group: 'Phiên',
         label: s.title,
-        hint: `${PROVIDERS[s.provider].shortName} · ${s.workspacePath}`,
+        hint: `${PROVIDERS[s.provider].shortName} · ${s.workspacePath.split(/[\\/]/).pop()}`,
         icon: <FolderGit2 className="w-4 h-4" style={{ color: PROVIDERS[s.provider].color }} />,
         run: () => {
           openSessionTab(s)
@@ -254,16 +349,67 @@ export function CommandPalette(): React.JSX.Element | null {
       })
     }
 
-    const q = query.trim().toLowerCase()
-    if (!q) return list.slice(0, 14)
-    return list
-      .filter((i) => i.label.toLowerCase().includes(q) || i.hint.toLowerCase().includes(q))
-      .slice(0, 16)
+    const q = query.trim()
+    if (!q) return [...list.filter((i) => i.group === 'Phiên').slice(0, 6), ...list.filter((i) => !i.group)]
+
+    const matched = list.filter((i) => matchesWords(`${i.label} ${i.hint}`, q))
+    const found: PaletteItem[] = [
+      ...matched.filter((i) => i.group === 'Phiên').slice(0, 6),
+      ...matched.filter((i) => !i.group).slice(0, 8)
+    ]
+    for (const h of hits.history) {
+      found.push({
+        id: `hist-${h.turnId}`,
+        group: 'Trong hội thoại',
+        label: h.snippet,
+        hint: h.sessionTitle,
+        icon: <MessageSquareText className="w-4 h-4" style={{ color: PROVIDERS[h.provider].color }} />,
+        run: () => {
+          setOpen(false)
+          setActiveTab('ai')
+          void selectSession(h.sessionId).then(() => useAiStore.setState({ revealTurn: { sessionId: h.sessionId, turnId: h.turnId } }))
+        }
+      })
+    }
+    const openFile = (filePath: string, line?: number): void => {
+      setOpen(false)
+      setActiveTab('ai')
+      openInspectorTab({
+        kind: 'file-viewer',
+        title: filePath.split('/').pop() || filePath,
+        filePath,
+        workspacePath: workDir,
+        reveal: line ? { line } : undefined
+      })
+    }
+    for (const f of hits.files) {
+      found.push({
+        id: `file-${f}`,
+        group: 'File',
+        label: f.split('/').pop() || f,
+        hint: f,
+        icon: <FileText className="w-4 h-4" />,
+        run: () => openFile(f)
+      })
+    }
+    for (const l of hits.lines) {
+      found.push({
+        id: `line-${l.relPath}:${l.line}`,
+        group: 'Trong nội dung file',
+        label: l.text,
+        hint: `${l.relPath}:${l.line}`,
+        icon: <FileText className="w-4 h-4" />,
+        run: () => openFile(l.relPath, l.line)
+      })
+    }
+    return found
   }, [
     workspaces,
     sessions,
     activeDetail,
     query,
+    hits,
+    workDir,
     settings.defaultProvider,
     createSession,
     selectSession,
@@ -285,7 +431,7 @@ export function CommandPalette(): React.JSX.Element | null {
       onClick={() => setOpen(false)}
     >
       <div
-        className="w-[620px] max-w-[92vw] rounded-xl glass-panel overflow-hidden"
+        className="w-[720px] max-w-[92vw] rounded-xl glass-panel overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2.5 px-4 py-3 border-b" style={{ borderColor: 'var(--border)' }}>
@@ -309,22 +455,34 @@ export function CommandPalette(): React.JSX.Element | null {
                 items[selectedIndex].run()
               }
             }}
-            placeholder="Tìm phiên làm việc, tạo phiên mới hoặc chuyển trang..."
+            placeholder="Tìm lệnh, phiên, nội dung chat, file…"
+            aria-label="Tìm mọi nơi"
+            role="combobox"
+            aria-expanded
+            aria-controls="palette-results"
+            aria-activedescendant={items[selectedIndex] && `palette-${selectedIndex}`}
             className="w-full bg-transparent outline-none text-sm"
             style={{ color: 'var(--text)' }}
           />
         </div>
 
-        <div className="max-h-80 overflow-y-auto p-1.5">
+        <div id="palette-results" role="listbox" aria-label="Kết quả" className="max-h-[min(60vh,520px)] overflow-y-auto p-1.5">
           {items.length === 0 && (
             <div className="py-8 text-center text-xs" style={{ color: 'var(--muted)' }}>
-              Không tìm thấy kết quả phù hợp.
+              {searching ? 'Đang tìm…' : 'Không tìm thấy kết quả phù hợp.'}
             </div>
           )}
           {items.map((item, idx) => (
+            <div key={item.id}>
+            {(idx === 0 || (items[idx - 1].group ?? 'Lệnh') !== (item.group ?? 'Lệnh')) && (
+              <div className="px-3 pb-1 pt-2 text-[11px] font-semibold" style={{ color: 'var(--muted)' }}>{item.group ?? 'Lệnh'}</div>
+            )}
             <button
-              key={item.id}
+              ref={idx === selectedIndex ? selectedRef : undefined}
               type="button"
+              id={`palette-${idx}`}
+              role="option"
+              aria-selected={idx === selectedIndex}
               onClick={item.run}
               className="w-full flex items-center justify-between gap-3 px-3 py-2 rounded-lg text-left transition-colors cursor-pointer"
               style={{
@@ -334,12 +492,15 @@ export function CommandPalette(): React.JSX.Element | null {
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <span style={{ color: 'var(--muted)' }}>{item.icon}</span>
-                <span className="text-[13px] font-medium truncate">{item.label}</span>
+                <span className={`text-[13px] truncate ${item.group === 'Trong nội dung file' ? 'font-mono !text-[12px]' : 'font-medium'}`}>
+                  <Highlight text={item.label} query={query} />
+                </span>
               </div>
-              <span className="text-[11px] truncate max-w-[220px]" style={{ color: 'var(--muted)' }}>
+              <span className="text-[11px] truncate max-w-[240px] shrink-0" style={{ color: 'var(--muted)' }}>
                 {item.hint}
               </span>
             </button>
+            </div>
           ))}
         </div>
       </div>

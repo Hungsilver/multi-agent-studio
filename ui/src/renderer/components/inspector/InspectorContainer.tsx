@@ -457,6 +457,7 @@ export function InspectorContainer({ workDir, onRequestWorktreeMerge }: Inspecto
                   key={`${activeInspTab.workspacePath || workDir}:${activeInspTab.filePath}`}
                   workspacePath={activeInspTab.workspacePath || workDir}
                   relPath={activeInspTab.filePath}
+                  reveal={activeInspTab.reveal}
                 />
               )}
               {activeInspTab.kind === 'artifact' && activeInspTab.artifact && (

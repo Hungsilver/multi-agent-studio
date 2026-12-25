@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Activity, BarChart3, Clock, Coins, Cpu, RefreshCw, ShieldCheck } from 'lucide-react'
 import { PROVIDERS } from '@shared/constants/providers'
-import type { QuotaWindow, UsageSummary } from '@shared/types/ai'
+import type { QuotaWindow, UsageDailyPoint, UsageGroup, UsageSummary } from '@shared/types/ai'
 import { getDefaultModelForProvider, useSettingsStore } from '../../stores/useSettingsStore'
 
 function formatResetTime(iso: string | null): string {
@@ -35,6 +35,89 @@ function barColorFor(win: QuotaWindow): string {
   return 'var(--accent)'
 }
 
+const fmt = (n: number): string => n.toLocaleString('vi-VN')
+const short = (n: number): string => (n >= 1e6 ? `${fmt(Math.round(n / 1e5) / 10)}M` : n >= 1000 ? `${fmt(Math.round(n / 100) / 10)}k` : fmt(n))
+const money = (usd: number): string => `$${usd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: usd < 1 ? 4 : 2 })}`
+
+function duration(ms: number): string {
+  const mins = Math.round(ms / 60_000)
+  if (mins < 1) return `${Math.round(ms / 1000)} giây`
+  return mins < 60 ? `${mins} phút` : `${Math.floor(mins / 60)} giờ ${mins % 60} phút`
+}
+
+/** The last 14 calendar days, including the ones without any turn. */
+function lastDays(daily: UsageDailyPoint[]): UsageDailyPoint[] {
+  const byDate = new Map(daily.map((d) => [d.date, d]))
+  return Array.from({ length: 14 }, (_, i) => {
+    const day = new Date()
+    day.setDate(day.getDate() - 13 + i)
+    const date = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`
+    return byDate.get(date) ?? { date, turns: 0, inputTokens: 0, outputTokens: 0, costUsd: 0 }
+  })
+}
+
+function DailyChart({ daily }: { daily: UsageDailyPoint[] }): React.JSX.Element {
+  const days = lastDays(daily)
+  const max = Math.max(1, ...days.map((d) => d.inputTokens + d.outputTokens))
+  return (
+    <section className="p-4 rounded-xl border glass-card" style={{ backgroundColor: 'var(--glass)', borderColor: 'var(--border)' }}>
+      <div className="mb-3 flex items-baseline justify-between">
+        <h2 className="text-sm font-semibold">Token 14 ngày qua</h2>
+        {max > 1 && <span className="text-[11px] tabular-nums" style={{ color: 'var(--muted)' }}>cao nhất {short(max)}</span>}
+      </div>
+      <div className="flex h-36 items-end gap-1.5 border-b" style={{ borderColor: 'var(--border)' }}>
+        {days.map((d) => {
+          const total = d.inputTokens + d.outputTokens
+          const label = `${d.date.slice(8)}/${d.date.slice(5, 7)}: ${fmt(d.turns)} lượt, ${fmt(total)} token, ${money(d.costUsd)}`
+          return (
+            <div key={d.date} role="img" aria-label={label} title={label} className="group flex h-full flex-1 items-end justify-center">
+              <div className="w-full max-w-9 rounded-t transition-opacity group-hover:opacity-75" style={{ height: total ? `${Math.max(2, (total / max) * 100)}%` : 0, backgroundColor: 'var(--accent)' }} />
+            </div>
+          )
+        })}
+      </div>
+      <div className="mt-1 flex gap-1.5 text-[10.5px] tabular-nums" style={{ color: 'var(--muted)' }}>
+        {days.map((d) => <span key={d.date} className="flex-1 text-center">{d.date.slice(8)}/{d.date.slice(5, 7)}</span>)}
+      </div>
+    </section>
+  )
+}
+
+function UsageTable({ title, rows }: { title: string; rows: Array<UsageGroup & { name: string; hint?: string; color?: string }> }): React.JSX.Element {
+  return (
+    <section className="p-4 rounded-xl border glass-card" style={{ backgroundColor: 'var(--glass)', borderColor: 'var(--border)' }}>
+      <h2 className="mb-2 text-sm font-semibold">{title}</h2>
+      {rows.length === 0 ? (
+        <p className="py-4 text-center text-xs" style={{ color: 'var(--muted)' }}>Chưa có lượt chạy nào.</p>
+      ) : (
+        <table className="w-full table-fixed text-xs tabular-nums">
+          <thead style={{ color: 'var(--muted)' }}>
+            <tr>
+              <th scope="col" className="py-1 text-left font-normal">Tên</th>
+              <th scope="col" className="w-14 py-1 text-right font-normal">Lượt</th>
+              <th scope="col" className="w-20 py-1 text-right font-normal">Token</th>
+              <th scope="col" className="w-20 py-1 text-right font-normal">Chi phí</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={`${r.provider}:${r.key}`} className="border-t" style={{ borderColor: 'var(--border)' }}>
+                <td className="truncate py-1.5 pr-2" title={r.hint ?? r.name}>
+                  {r.color && <span className="mr-2 inline-block h-2 w-2 rounded-full" style={{ backgroundColor: r.color }} />}
+                  {r.name}
+                </td>
+                <td className="py-1.5 text-right">{fmt(r.turns)}</td>
+                <td className="py-1.5 text-right">{short(r.inputTokens + r.outputTokens)}</td>
+                <td className="py-1.5 text-right">{r.costUsd ? money(r.costUsd) : '–'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  )
+}
+
 export function UsageDashboard(): React.JSX.Element {
   const [summary, setSummary] = useState<UsageSummary | null>(null)
   const cliStatuses = useSettingsStore((s) => s.cliStatuses)
@@ -54,15 +137,13 @@ export function UsageDashboard(): React.JSX.Element {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const maxDailyTokens = Math.max(1, ...(summary?.daily.map((d) => d.inputTokens + d.outputTokens) ?? [1]))
-
   return (
     <div className="flex-1 overflow-y-auto p-6">
       <div className="max-w-5xl mx-auto space-y-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <BarChart3 className="glass-icon w-4 h-4" style={{ color: 'var(--accent)' }} />
-            <h1 className="text-base font-semibold">Hạn mức AI &amp; Thống kê Token, Chi phí</h1>
+            <h1 className="text-base font-semibold">Thống kê</h1>
           </div>
           <button
             type="button"
@@ -84,11 +165,8 @@ export function UsageDashboard(): React.JSX.Element {
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-              <h2 className="text-sm font-semibold">Hạn mức sử dụng AI hiện tại (Quota &amp; Rate Limits)</h2>
+              <h2 className="text-sm font-semibold">Hạn mức</h2>
             </div>
-            <span className="text-[11px]" style={{ color: 'var(--muted)' }}>
-              Tự động đọc trực tiếp từ phiên OAuth / CLI &amp; dữ liệu phiên làm việc
-            </span>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -229,100 +307,31 @@ export function UsageDashboard(): React.JSX.Element {
           </div>
         </section>
 
-        {/* Summary Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {[
-            { label: 'Tổng lượt chạy', value: String(summary?.totalTurns ?? 0), icon: Cpu },
-            {
-              label: 'Tổng Token (In / Out)',
-              value: `${((summary?.totalInputTokens ?? 0) / 1000).toFixed(1)}k / ${((summary?.totalOutputTokens ?? 0) / 1000).toFixed(1)}k`,
-              icon: BarChart3
-            },
-            { label: 'Ước tính chi phí', value: `$${(summary?.totalCostUsd ?? 0).toFixed(4)}`, icon: Coins },
-            { label: 'Tổng thời gian', value: `${Math.round((summary?.totalDurationMs ?? 0) / 1000)}s`, icon: Clock }
+            { label: 'Lượt chạy', value: fmt(summary?.totalTurns ?? 0), icon: Cpu },
+            { label: 'Token vào / ra', value: `${short(summary?.totalInputTokens ?? 0)} / ${short(summary?.totalOutputTokens ?? 0)}`, icon: BarChart3 },
+            { label: 'Chi phí ước tính', value: money(summary?.totalCostUsd ?? 0), icon: Coins },
+            { label: 'Thời gian AI chạy', value: duration(summary?.totalDurationMs ?? 0), icon: Clock }
           ].map((c) => {
             const Icon = c.icon
             return (
-              <div
-                key={c.label}
-                className="p-4 rounded-xl border glass-card space-y-2"
-                style={{ backgroundColor: 'var(--glass)', borderColor: 'var(--border)' }}
-              >
+              <div key={c.label} className="p-4 rounded-xl border glass-card space-y-2" style={{ backgroundColor: 'var(--glass)', borderColor: 'var(--border)' }}>
                 <div className="flex items-center justify-between text-xs" style={{ color: 'var(--muted)' }}>
                   <span>{c.label}</span>
                   <Icon className="w-4 h-4" style={{ color: 'var(--accent)' }} />
                 </div>
-                <div className="text-xl font-bold">{c.value}</div>
+                <div className="text-xl font-bold tabular-nums">{c.value}</div>
               </div>
             )
           })}
         </div>
 
-        {/* By Provider */}
-        <div
-          className="p-4 rounded-xl border glass-card space-y-3"
-          style={{ backgroundColor: 'var(--glass)', borderColor: 'var(--border)' }}
-        >
-          <h2 className="text-sm font-semibold">Phân bổ theo Công cụ AI</h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            {(summary?.byProvider ?? []).map((p) => {
-              const meta = PROVIDERS[p.provider]
-              return (
-                <div
-                  key={p.provider}
-                  className="p-3 rounded-lg border space-y-1 text-xs"
-                  style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--border)' }}
-                >
-                  <div className="flex items-center gap-2 font-semibold">
-                    <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: meta.color }} />
-                    <span>{meta.name}</span>
-                  </div>
-                  <div style={{ color: 'var(--muted)' }}>{p.turns} lượt · {Math.round(p.durationMs / 1000)}s</div>
-                  <div className="font-mono text-[11px]">
-                    In: {p.inputTokens.toLocaleString()} · Out: {p.outputTokens.toLocaleString()}
-                  </div>
-                  <div className="font-semibold" style={{ color: 'var(--ok)' }}>
-                    ${p.costUsd.toFixed(4)}
-                  </div>
-                </div>
-              )
-            })}
-            {(summary?.byProvider.length ?? 0) === 0 && (
-              <div className="text-xs col-span-4 py-4 text-center" style={{ color: 'var(--muted)' }}>
-                Chưa có dữ liệu lượt chạy nào.
-              </div>
-            )}
-          </div>
-        </div>
+        <DailyChart daily={summary?.daily ?? []} />
 
-        {/* Daily Bar Chart */}
-        <div
-          className="p-4 rounded-xl border glass-card space-y-3"
-          style={{ backgroundColor: 'var(--glass)', borderColor: 'var(--border)' }}
-        >
-          <h2 className="text-sm font-semibold">14 ngày gần nhất</h2>
-          <div className="space-y-2 text-xs">
-            {(summary?.daily ?? []).length === 0 && (
-              <div className="text-center py-6" style={{ color: 'var(--muted)' }}>Chưa có lượt chạy nào trong 14 ngày qua.</div>
-            )}
-            {(summary?.daily ?? []).map((d) => {
-              const total = d.inputTokens + d.outputTokens
-              const pct = Math.max(4, Math.round((total / maxDailyTokens) * 100))
-              return (
-                <div key={d.date} className="flex items-center gap-3">
-                  <span className="w-24 font-mono shrink-0" style={{ color: 'var(--muted)' }}>
-                    {d.date}
-                  </span>
-                  <div className="flex-1 h-4 rounded overflow-hidden" style={{ backgroundColor: 'var(--bg)' }}>
-                    <div className="h-full rounded" style={{ width: `${pct}%`, backgroundColor: 'var(--accent)' }} />
-                  </div>
-                  <span className="w-36 text-right font-mono shrink-0">
-                    {d.turns} lượt · {(total / 1000).toFixed(1)}k tok
-                  </span>
-                </div>
-              )
-            })}
-          </div>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <UsageTable title="Theo model" rows={(summary?.byModel ?? []).map((g) => ({ ...g, name: g.key || `${PROVIDERS[g.provider].shortName} (mặc định)`, color: PROVIDERS[g.provider].color }))} />
+          <UsageTable title="Theo dự án" rows={(summary?.byWorkspace ?? []).map((g) => ({ ...g, name: g.key.split(/[\\/]/).filter(Boolean).pop() || g.key, hint: g.key }))} />
         </div>
       </div>
     </div>

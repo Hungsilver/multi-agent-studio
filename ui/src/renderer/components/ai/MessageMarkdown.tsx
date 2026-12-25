@@ -3,6 +3,7 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Check, Copy, Globe, Sparkles } from 'lucide-react'
 import { THEMES } from '@shared/constants/themes'
+import { isFileReference } from '@shared/utils/file-reference'
 import { useSettingsStore } from '../../stores/useSettingsStore'
 import { useWorkspaceTabsStore } from '../../stores/useWorkspaceTabsStore'
 
@@ -157,8 +158,9 @@ export function openLinkInInspector(href: string | undefined, workspacePath?: st
     .replace(/^file:\/\//i, '')
     .replace(/^\/([a-zA-Z]:[\\/])/, '$1')
     .replace(/#L?\d+(?:-L?\d+)?$/i, '')
-    .replace(/:\d+(?::\d+)?$/, '')
+    .replace(/:\d+(?:[:-]\d+)?$/, '')
 
+  const line = Number(decoded.match(/(?:#L?|:)(\d+)(?:-L?\d+|:\d+)?$/i)?.[1]) || undefined
   const normalizedSlash = cleanPath.replace(/\\/g, '/')
   const isAbsWin = /^[a-zA-Z]:\//.test(normalizedSlash) || normalizedSlash.startsWith('//')
 
@@ -180,11 +182,14 @@ export function openLinkInInspector(href: string | undefined, workspacePath?: st
   }
 
   const fileName = targetFile.split('/').pop() || targetFile
+  // Inspector chỉ có ở màn AI Studio
+  if (useSettingsStore.getState().activeTab === 'compare') useSettingsStore.getState().setActiveTab('ai')
   useWorkspaceTabsStore.getState().openInspectorTab({
     kind: 'file-viewer',
     title: fileName,
     filePath: targetFile,
-    workspacePath: targetWs
+    workspacePath: targetWs,
+    reveal: line ? { line } : undefined
   })
 }
 
@@ -230,10 +235,21 @@ export const MessageMarkdown = memo(function MessageMarkdown({
             if (isBlock) {
               return <CodeBlock className={className}>{text}</CodeBlock>
             }
+            // AI thường nhắc file dạng `src/a.ts:12` thay vì tạo link
+            const isFile = isFileReference(text)
             return (
               <code
                 {...props}
-                className="px-1.5 py-0.5 rounded font-mono text-[12px]"
+                {...(isFile && {
+                  role: 'link',
+                  tabIndex: 0,
+                  title: `Mở ${text}`,
+                  onClick: () => openLinkInInspector(text, workspacePath),
+                  onKeyDown: (e: React.KeyboardEvent) => {
+                    if (e.key === 'Enter') openLinkInInspector(text, workspacePath)
+                  }
+                })}
+                className={`px-1.5 py-0.5 rounded font-mono text-[12px] ${isFile ? 'cursor-pointer hover:underline' : ''}`}
                 style={{ backgroundColor: 'var(--surface-elevated)', color: 'var(--info)' }}
               >
                 {children}

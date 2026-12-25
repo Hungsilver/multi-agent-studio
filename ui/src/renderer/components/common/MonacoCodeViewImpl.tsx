@@ -10,6 +10,7 @@ interface MonacoCodeViewProps {
   fontSize?: number
   onChange?: (nextValue: string) => void
   onSave?: () => void
+  reveal?: { line: number }
 }
 
 export function MonacoCodeView({
@@ -19,7 +20,8 @@ export function MonacoCodeView({
   readOnly = true,
   fontSize = 12,
   onChange,
-  onSave
+  onSave,
+  reveal
 }: MonacoCodeViewProps): React.JSX.Element {
   const hostRef = useRef<HTMLDivElement | null>(null)
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null)
@@ -98,6 +100,13 @@ export function MonacoCodeView({
       suppressingRef.current = false
     }
   }, [value])
+
+  useEffect(() => {
+    const editor = editorRef.current
+    if (!editor || !reveal) return
+    editor.setSelection(new monaco.Range(reveal.line, 1, reveal.line, modelRef.current?.getLineMaxColumn(Math.min(reveal.line, modelRef.current.getLineCount())) ?? 1))
+    editor.revealLineInCenter(reveal.line)
+  }, [reveal])
 
   return <div ref={hostRef} className="w-full h-full" />
 }

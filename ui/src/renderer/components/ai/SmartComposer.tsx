@@ -3,6 +3,7 @@ import {
   ArrowLeftRight,
   ArrowUp,
   Brain,
+  Clock,
   Cpu,
   FileText,
   Gauge,
@@ -10,6 +11,7 @@ import {
   GitCompare,
   Image as ImageIcon,
   Paperclip,
+  Pencil,
   Shield,
   Sparkles,
   Square,
@@ -49,6 +51,10 @@ export function SmartComposer({ sessionId, compact = false, onFocusPane }: Smart
   const setDraft = useAiStore((s) => s.setDraft)
   const sendPrompt = useAiStore((s) => s.sendPrompt)
   const stopRun = useAiStore((s) => s.stopRun)
+  const enqueuePrompt = useAiStore((s) => s.enqueuePrompt)
+  const removeQueued = useAiStore((s) => s.removeQueued)
+  const sendNextQueued = useAiStore((s) => s.sendNextQueued)
+  const queued = useAiStore((s) => (detail ? s.queueBySession[detail.session.id] : undefined)) ?? []
   const updateSessionMeta = useAiStore((s) => s.updateSessionMeta)
   const updateMemory = useAiStore((s) => s.updateMemory)
   const compactSessionContext = useAiStore((s) => s.compactSessionContext)
@@ -273,7 +279,7 @@ export function SmartComposer({ sessionId, compact = false, onFocusPane }: Smart
 
   const handleSend = async (): Promise<void> => {
     const text = prompt.trim()
-    if ((!text && attachments.length === 0) || isRunning || sending) return
+    if ((!text && attachments.length === 0) || sending) return
     if (text === '/compact' && attachments.length === 0) {
       setDraft(session.id, '')
       try {
@@ -296,7 +302,7 @@ export function SmartComposer({ sessionId, compact = false, onFocusPane }: Smart
       const toSend = [...attachments]
       setDraft(session.id, '')
       setAttachments([])
-      await sendPrompt({
+      const request = {
         sessionId: session.id,
         prompt: text || 'Hãy kiểm tra các tệp đã đính kèm.',
         attachments: toSend,
@@ -307,7 +313,12 @@ export function SmartComposer({ sessionId, compact = false, onFocusPane }: Smart
               executorModel: availableModel(cliStatuses, orchestratorConfig.executorProvider, orchestratorConfig.executorModel)
             }
           : undefined
-      })
+      }
+      if (isRunning) {
+        enqueuePrompt(request)
+        // Lượt có thể vừa xong trong lúc bấm; khi phiên còn chạy lệnh này không làm gì
+        void sendNextQueued(session.id)
+      } else await sendPrompt(request)
     } catch (err) {
       setDraft(session.id, text)
       showToast(err instanceof Error ? err.message : 'Không gửi được yêu cầu', 'err')
@@ -376,6 +387,36 @@ export function SmartComposer({ sessionId, compact = false, onFocusPane }: Smart
       className={`shrink-0 ${compact ? 'px-3 pb-3 pt-1' : 'px-6 pb-4 pt-1.5'}`}
     >
       <div className="max-w-3xl mx-auto relative space-y-1.5">
+        {queued.length > 0 && (
+          <ul aria-label="Yêu cầu đang chờ" className="rounded-xl border p-1 text-xs" style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}>
+            {queued.map((q, i) => (
+              <li key={q.id} className="flex items-center gap-2 rounded-lg px-2 py-1">
+                <Clock className="w-3.5 h-3.5" style={{ color: 'var(--muted)' }} />
+                <span className="min-w-0 flex-1 truncate" title={q.prompt}>{q.prompt}</span>
+                {i === 0 && !isRunning && (
+                  <button type="button" className="btn-ghost rounded p-1 cursor-pointer" style={{ color: 'var(--accent)' }} title="Gửi ngay" aria-label="Gửi ngay"
+                    onClick={() => void sendNextQueued(session.id)}>
+                    <ArrowUp className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                <button type="button" className="btn-ghost rounded p-1 cursor-pointer" title="Sửa lại" aria-label="Sửa lại"
+                  onClick={() => {
+                    removeQueued(session.id, q.id)
+                    setDraft(session.id, prompt.trim() ? `${prompt.trimEnd()}\n${q.prompt}` : q.prompt)
+                    setAttachments((prev) => [...prev, ...(q.attachments ?? []).filter((a) => !prev.some((p) => p.id === a.id))])
+                    textareaRef.current?.focus()
+                  }}>
+                  <Pencil className="w-3.5 h-3.5" />
+                </button>
+                <button type="button" className="btn-ghost rounded p-1 cursor-pointer" title="Bỏ khỏi hàng đợi" aria-label="Bỏ khỏi hàng đợi"
+                  onClick={() => removeQueued(session.id, q.id)}>
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
         {/* Live Context Strip */}
         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-1 text-[11px]" style={{ color: 'var(--muted)' }}>
           <div className="flex items-center gap-2.5 min-w-0">
@@ -690,11 +731,23 @@ export function SmartComposer({ sessionId, compact = false, onFocusPane }: Smart
               <OrchestratorWidget />
             </div>
 
+            {isRunning && (prompt.trim() || attachments.length > 0) && (
+              <button
+                type="button"
+                onClick={() => void handleSend()}
+                className="ml-auto shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold btn-ghost cursor-pointer"
+                style={{ borderColor: 'var(--border)' }}
+                title="Tự gửi khi AI làm xong lượt này (Enter)"
+              >
+                <Clock className="w-3.5 h-3.5" />
+                <span>Xếp hàng</span>
+              </button>
+            )}
             {isRunning ? (
               <button
                 type="button"
                 onClick={() => void stopRun(session.id)}
-                className="ml-auto shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-white glass-primary cursor-pointer"
+                className={`${prompt.trim() || attachments.length > 0 ? '' : 'ml-auto '}shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-white glass-primary cursor-pointer`}
                 style={{ backgroundColor: 'var(--err-fill)' }}
               >
                 <Square className="w-3.5 h-3.5 fill-current" />

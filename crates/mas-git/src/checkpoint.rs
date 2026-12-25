@@ -228,6 +228,8 @@ async fn write_files(root: &Path, pre: &str, endings: Option<&LineEndings>, path
 pub struct ChangedFile {
     pub path: String,
     pub code: String,
+    pub additions: u32,
+    pub deletions: u32,
 }
 
 /// Files changed between `pre` and `post` (or the current working tree).
@@ -246,17 +248,21 @@ pub async fn changed_between(dir: &str, pre: &str, post: Option<&str>) -> Vec<Ch
     if target == pre {
         return vec![];
     }
-    let r = git(&root, &["-c", "core.quotePath=false", "diff-tree", "-r", "--name-status", pre, &target]).await;
+    let names = ["-c", "core.quotePath=false", "diff-tree", "-r", "--name-status", pre, &target];
+    let counts = ["-c", "core.quotePath=false", "diff-tree", "-r", "--numstat", pre, &target];
+    let (r, ns) = futures::join!(git(&root, &names), git(&root, &counts));
     if !r.ok() {
         return vec![];
     }
+    let counts = crate::status::parse_numstat(&ns.stdout);
     lines(&r.stdout)
         .filter(|l| !l.trim().is_empty())
         .filter_map(|l| {
             let parts: Vec<&str> = l.split('\t').collect();
-            (parts.len() >= 2).then(|| ChangedFile {
-                code: parts[0].chars().next().map(String::from).unwrap_or_default(),
-                path: parts[parts.len() - 1].to_string(),
+            (parts.len() >= 2).then(|| {
+                let path = parts[parts.len() - 1].to_string();
+                let (additions, deletions) = counts.get(&path).copied().unwrap_or_default();
+                ChangedFile { code: parts[0].chars().next().map(String::from).unwrap_or_default(), path, additions, deletions }
             })
         })
         .collect()
@@ -362,6 +368,8 @@ mod tests {
         write(&root, "new.txt", "created later\n");
         std::fs::remove_file(root.join("bin.dat")).unwrap();
         let changed = changed_between(&dir, &pre, None).await;
+        let a = changed.iter().find(|c| c.path == "a.txt").unwrap();
+        assert_eq!((a.additions, a.deletions), (1, 1));
         let mut paths: Vec<_> = changed.iter().map(|c| (c.code.as_str(), c.path.as_str())).collect();
         paths.sort();
         assert_eq!(paths, vec![("A", "new.txt"), ("D", "bin.dat"), ("M", "a.txt")]);

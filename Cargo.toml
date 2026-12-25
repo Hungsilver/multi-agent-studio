@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/*"]
 
 [workspace.package]
-version = "1.4.3"
+version = "1.5.0"
 edition = "2021"
 
 [workspace.dependencies]
@@ -47,7 +47,7 @@ ignore = "0.4"
 arboard = "3"
 tokio-postgres = "0.7"
 winreg = "0.52"
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_Security"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_Security", "Win32_UI_Shell", "Win32_Storage_FileSystem"] }
 
 [profile.release]
 codegen-units = 1
