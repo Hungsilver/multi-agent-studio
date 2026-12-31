@@ -315,7 +315,7 @@ export function GitSidebar({
   return (
     <aside
       aria-label="SourceTree Sidebar"
-      className="w-64 shrink-0 border-r flex flex-col min-h-0 overflow-hidden text-xs select-none"
+      className="w-full min-w-0 border-r flex flex-col min-h-0 overflow-hidden text-xs select-none"
       style={{ backgroundColor: 'var(--glass)', borderColor: 'var(--border)' }}
     >
       {/* Quick Ref Filter */}
